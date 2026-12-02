@@ -1,0 +1,161 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* All directory, FAT and WAV access happens on the foreground thread. */
+typedef struct { char name[25]; uint32_t first, size; uint8_t folder; } FileEntry;
+static FileEntry entries[6];
+static uint32_t path[12], depth, list_page, listed, file_cursor, browsing;
+static char current_name[25];
+static int disk_list(uint32_t page_no)
+{
+    uint32_t c=path[depth], seen=0, skip=page_no*5;
+    char name[25]={0};
+    listed=0;
+    for (uint32_t hops=0; hops<cluster_limit; ++hops) {
+        int root=fat16 && depth==0;
+        if (!root && (c<2 || c>=cluster_limit)) break;
+        uint32_t lba=root ? root_sector : disk_lba(c), sectors=root ? root_sectors : us_spc;
+        for (unsigned s=0; s<sectors; ++s) {
+            if (us_read(lba+s)) return -1;
+            for (unsigned j=0; j<512; j+=32) {
+                const uint8_t *e=us_sec+j;
+                if (!e[0]) return 0;
+                if (e[0]==0xe5) { name[0]=0; continue; }
+                if (e[11]==15) {
+                    static const uint8_t off[]={1,3,5,7,9,14,16,18,20,22,24,28,30};
+                    if (e[0]&64) memset(name,0,sizeof name);
+                    for (unsigned k=0;k<13;++k) {
+                        unsigned i=((e[0]&31u)-1)*13+k, ch=us_le(e+off[k],2);
+                        if (i<24) name[i]=ch==0xffff ? 0 : ch<127 ? (char)ch : '?';
+                    }
+                    continue;
+                }
+                if (!(e[11]&14) && e[0]!='.' && name[0]!='.' && ((e[11]&16)||!memcmp(e+8,"WAV",3)) && seen++>=skip) {
+                    FileEntry *v=&entries[listed++];
+                    if (name[0]) memcpy(v->name,name,25);
+                    else {
+                        unsigned n=0;
+                        for (unsigned k=0;k<8 && e[k]!=' ';++k) v->name[n++]=e[k];
+                        if (e[8]!=' ') v->name[n++]='.';
+                        for (unsigned k=8;k<11 && e[k]!=' ';++k) v->name[n++]=e[k];
+                        v->name[n]=0;
+                    }
+                    v->folder=(e[11]&16)!=0;
+                    v->first=(fat16 ? 0 : (us_le(e+20,2)&4095u)<<16) | us_le(e+26,2);
+                    v->size=us_le(e+28,4);
+                    if (listed==6) return 0;
+                }
+                name[0]=0;
+            }
+        }
+        if (root) break;
+        uint32_t next=disk_next(c);
+        if (!next || next==c) return -1;
+        c=next;
+        /* Bound a corrupt directory even if its cluster chain cycles. */
+        if (hops>=4095) return -1;
+    }
+    return 0;
+}
+typedef struct { uint32_t first, cluster, index, size, pos, begin, end, rate, stride, channels, bits; } Wave;
+static Wave playing;
+static uint32_t phase;
+static int32_t file_sum;
+static int span(Wave *w, uint8_t *dst, unsigned n)
+{
+    if (w->pos>w->size || n>w->size-w->pos) return -1;
+    while (n) {
+        uint32_t bytes=512u*us_spc, target=w->pos/bytes;
+        if (target<w->index) { w->cluster=w->first; w->index=0; }
+        while (w->index<target && w->cluster>=2 && w->cluster<cluster_limit) {
+            w->cluster=disk_next(w->cluster); ++w->index;
+        }
+        if (w->cluster<2 || w->cluster>=cluster_limit || us_read(disk_lba(w->cluster)+(w->pos/512)%us_spc)) return -1;
+        unsigned index=w->pos&511, take=512-index;
+        if (take>n) take=n;
+        memcpy(dst,us_sec+index,take);
+        w->pos+=take; dst+=take; n-=take;
+    }
+    return 0;
+}
+static int open_wave(const FileEntry *e, Wave *w)
+{
+    uint8_t h[16];
+    *w=(Wave){.first=e->first,.cluster=e->first,.size=e->size};
+    if (span(w,h,12)||memcmp(h,"RIFF",4)||memcmp(h+8,"WAVE",4)) return -1;
+    if (us_le(h+4,4)<4 || us_le(h+4,4)>w->size-8) return -1;
+    w->size=8+us_le(h+4,4);
+    while (w->size-w->pos>=8) {
+        if (span(w,h,8)) return -1;
+        uint32_t n=us_le(h+4,4), pos=w->pos;
+        if (n>w->size-pos) return -1;
+        if (!memcmp(h,"fmt ",4)) {
+            if (n<16 || span(w,h,16) || us_le(h,2)!=1) return -1;
+            w->channels=us_le(h+2,2); w->rate=us_le(h+4,4); w->stride=us_le(h+12,2); w->bits=us_le(h+14,2);
+            if ((w->channels!=1 && w->channels!=2) || (w->bits!=16 && w->bits!=24) ||
+                w->stride!=w->channels*(w->bits/8) ||
+                (w->rate!=11025 && w->rate!=22050 && w->rate!=44100 && w->rate!=48000)) return -1;
+        } else if (!memcmp(h,"data",4)) {
+            if (!w->stride || n<w->stride || n%w->stride) return -1;
+            w->begin=pos; w->end=pos+n; return 0;
+        }
+        if ((n&1) && n==w->size-pos) return -1;
+        w->pos=pos+n+(n&1);
+    }
+    return -1;
+}
+/* Produce engine-rate mono frames, restricted to short batches between screen updates. */
+static volatile uint32_t file_w,file_r;
+#define FILE_FIFO 4096u
+static int16_t *file_fifo(void);
+/* 0..200, as the POSIZIONE parameter. Round down to a whole source frame. */
+static void seek_file(unsigned position)
+{
+    if (!playing.stride) return;
+    unsigned last=(playing.end-playing.begin)/playing.stride-1;
+    unsigned frame=(last/200)*position+(last%200)*position/200;
+    playing.pos=playing.begin+frame*playing.stride;
+    file_r=file_w; phase=0; file_sum=0;
+}
+static int pump_file(void)
+{
+    uint8_t bytes[96*6];
+    uint32_t w=file_w, space=FILE_FIFO-(w-file_r), budget=768;
+    if (playing.pos>=playing.end) playing.pos=playing.begin;
+    /* A seek across a long FAT chain yields back to the panel every 16 links. */
+    unsigned target=playing.pos/(512u*us_spc);
+    if (target<playing.index) { playing.cluster=playing.first; playing.index=0; }
+    for (unsigned i=0;target>playing.index && i<16;++i) {
+        playing.cluster=disk_next(playing.cluster); ++playing.index;
+        if (playing.cluster<2 || playing.cluster>=cluster_limit) return -1;
+    }
+    if (target!=playing.index) return 0;
+    while (space>=2 && budget) {
+        if (playing.pos==playing.end) playing.pos=playing.begin;
+        unsigned n=(playing.end-playing.pos)/playing.stride;
+        if (n>96) n=96;
+        if (n>budget) n=budget;
+        if (n>space/2) n=space/2;
+        if (span(&playing,bytes,n*playing.stride)) return -1;
+        budget-=n;
+        for (unsigned i=0;i<n;++i) {
+            unsigned width=playing.bits/8;
+            uint8_t *p=bytes+i*playing.stride;
+            int32_t sample=(int16_t)us_le(p+width-2,2);
+            if (playing.channels==2) sample=(sample+(int16_t)us_le(p+2*width-2,2))/2;
+            /* Integrate over an output frame. This averages adjacent high-rate frames
+             * and keeps fractional timing across disk sectors and buffer boundaries. */
+            unsigned remaining=22050;
+            while (remaining) {
+                unsigned units=playing.rate-phase;
+                if (units>remaining) units=remaining;
+                file_sum+=sample*(int32_t)units;
+                phase+=units; remaining-=units;
+                if (phase==playing.rate) {
+                    file_fifo()[w++&(FILE_FIFO-1)]=(int16_t)(file_sum/(int32_t)playing.rate);
+                    --space; phase=0; file_sum=0;
+                }
+            }
+        }
+    }
+    RING_PUBLISH(); file_w=w;
+    return 0;
+}

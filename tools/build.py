@@ -290,7 +290,7 @@ def main():
         if not m:
             raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z or X.Y-suffix, one digit each")
         PRODUCT = ("FM-1_96" if a.bt else "FM-1_95") + m[2]
-        VERSION = m[1] + "." + m[2] + (m[3] or "") + (" BT" if a.bt else "")
+        VERSION = m[1] + "." + m[2] + (m[3] or "") + (" USB" if a.release.endswith("-usb") else "") + (" BT" if a.bt else "")
         name = f"grana-{a.release}{'-bluetooth' if a.bt else ''}.fwsc"
     global BT
     BT = a.bt

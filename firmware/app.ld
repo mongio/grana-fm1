@@ -21,6 +21,8 @@ SECTIONS
     .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
     .ram_text : { _rt_start = .; KEEP(*(.ram_text*)) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
     _rt_load = LOADADDR(.ram_text);
+    /* Unused SRAM after the flash routines, bounded by the existing RAMTEXT region. */
+    .usb_work (NOLOAD) : { . = ALIGN(4); _usb_start = .; *(.usb_work*) . = ALIGN(4); _usb_end = .; } > RAMTEXT
     .data : { . = ALIGN(4); _data_start = .; *(.data*) *(.sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP
     _data_load = LOADADDR(.data);
     _img_end = _data_load + SIZEOF(.data);          /* GRANA: the sample bank starts at the next 4 KiB after this */

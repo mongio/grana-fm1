@@ -1,0 +1,12 @@
+MARIO MIC LAB for M-VAVE FM-1, 0.3.0
+Project source and modifications are licensed under MPL-2.0. See LICENSE.
+The source package pairs the project with pinned source snapshots of fm1-base
+and felucca-bsp and the patches applied to these snapshots for this build.
+
+fm1-base by Charles Vestal and contributors. felucca-bsp by Leo Kuroshita
+(Hügelton Instruments) and contributors. The host transport draws on the BSP's
+work by Adrien Tibi (Recursive Field Instruments) and Kerem Kilic (Ellic Studio).
+See third-party/fm1-base-NOTICE.txt and third-party/felucca-bsp-NOTICE.txt.
+JieLi AC79 package components are under Apache-2.0. The Barlow Semi Condensed
+font is under the SIL Open Font License. Terms accompany the firmware.
+No M-VAVE binary engine is linked. M-VAVE and Zoom are the names of their owners.

@@ -19,7 +19,7 @@ html = (W / "index.template.html").read_text()
 import json
 kit = {str(f.relative_to(R / "rescue")): b64(f) for f in sorted((R / "rescue").rglob("*"))
        if f.is_file() and "__pycache__" not in f.parts}          # the first-aid kit (rescue/): built into a zip by the page
-for k, v in {"__WASM_B64__": b64(W / "grana.wasm"), "__APP_B64__": b64(R / "build" / "grana-app.bin"), "__APP_BT_B64__": b64(R / "build" / ("grana-app-bt.bin" if (R / "build" / "grana-app-bt.bin").exists() else "grana-app.bin")),
+for k, v in {"__USB_CONVERTER_HTML__": (W / "usb_converter.html").read_text(), "__USB_SAMPLES_JS__": (W / "usb_samples.js").read_text(), "__WASM_B64__": b64(W / "grana.wasm"), "__APP_B64__": b64(R / "build" / "grana-app.bin"), "__APP_BT_B64__": b64(R / "build" / ("grana-app-bt.bin" if (R / "build" / "grana-app-bt.bin").exists() else "grana-app.bin")),
              "__BANK_B64__": b64(R / "firmware" / "gen" / "bank_default.bin"), "__OTA_B64__": b64(R / "build" / "loader" / "ota.bin"),
              "__UBOOT_B64__": b64(sdk / "uboot.boot"), "__CFGTOOL_B64__": b64(sdk / "cfg_tool.bin"), "__EQ_B64__": b64(sdk / "cfg" / "eq_cfg_hw.bin"),
              "__FWSC_JS__": (W / "fwsc_make.js").read_text(), "__OTA_JS__": ota_js,

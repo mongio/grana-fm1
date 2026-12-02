@@ -1,0 +1,14 @@
+<section class="tray" aria-labelledby="usbTitle">
+  <h2 id="usbTitle">Campioni su SD o chiavetta</h2>
+  <p>Scegli un file e salva il WAV sulla memoria USB. Sullo Zoom H2n puoi usare la scheda in modalità SD Card Reader. In Grana apri HOME → SORGENTE → FILE USB e premi SEL.</p>
+  <div class="actions">
+    <label>File audio <input id="usbInput" type="file" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.ogg,.m4a"></label>
+    <label>Formato <select id="usbProfile">
+      <option value="auto">Automatico · conserva il WAV compatibile</option>
+      <option value="standard">Standard · 44,1 kHz, 16 bit</option>
+      <option value="light">Leggero · 22,05 kHz, 16 bit mono</option>
+    </select></label>
+    <button id="usbSave" type="button" disabled>Salva WAV</button>
+  </div>
+  <p id="usbResult" role="status">Lettura diretta su FM‑1 per WAV PCM a 16 o 24 bit, mono o stereo, a 11,025, 22,05, 44,1 o 48 kHz.</p>
+</section>

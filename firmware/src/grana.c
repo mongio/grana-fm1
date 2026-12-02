@@ -34,7 +34,7 @@
 
 /* ---- the sound in RAM: 22050 Hz mono, decoded from the flash (or loaded by the web page) */
 #define SMP_RATE 22050u
-#define SMP_BYTES 203808u                               /* the pool also holds the delay and a canvas */
+#define SMP_BYTES 198624u                               /* the pool also holds the delay and a canvas */
 #define SMP_MAX_HIFI (SMP_BYTES / 2u - 2u)              /* 16 bit: 101902 frames, 4.6 s */
 #define SMP_MAX_LOFI (SMP_BYTES - 2u)                   /*  8 bit: 203806 frames, 9.2 s */
 #define MOD_BYTES 8192u                                 /* 1.4: VELVET's line, after the sound (1.3: 32 KB for the stutter) */
@@ -43,6 +43,8 @@ static int16_t smp_mem[(SMP_BYTES + MOD_BYTES) / 2u] POOL;
 #define MODL_N (MOD_BYTES / 4u)                         /* 2048 frames, 46 ms at 44100: the chorus's and the flanger's reach */
 #define smp smp_mem                                     /* HIFI: int16 frames */
 #define smp8 ((int8_t *)smp_mem)                        /* LOFI: int8 frames, the old samplers' 8 bit */
+
+#include "extusb/source.h"
 
 /* the layers (STRATI): up to 4 sounds at once, sharing smp_mem. A sound longer than its share is loaded in part,
  * a window around where the grains read, and the window follows POSIZIONE (layers_sync) */
@@ -154,10 +156,10 @@ static const char *const MOT_NAME[NMOT] = {"CLASSICO", "STIRAMENTO", "FORMANTI",
 static const char *const MOT_KNOB[NMOT][4] = {{"RITMO", "CAOS", "INTERVALLI", "GLISSANDO"},   /* 1.8.1 */ {"VELOCITA'", "SFOCATURA", "ARMONICI", "DERIVA"},
                                               {"FORMANTE", "LARGHEZZA", "RESPIRO", "VIBRATO"},
                                               {"DECADIMENTO", "TIMBRO", "DISPERSIONE", "MIX"}};
-static const char *const PAGE[NPAGE + 2u] = {"MOTO", "GRANI", "FORMA", "MIX", "NASTRO", "RIVERBERO", "ARP", "SEQ", "SPECIALI",
+static const char *const PAGE[NPAGE + 3u] = {"MOTO", "GRANI", "FORMA", "MIX", "NASTRO", "RIVERBERO", "ARP", "SEQ", "SPECIALI",
                                         "FILTRO", "STRATI", "QUANTITA'", "MOTO 2", "LFO 1", "LFO 2", "MODULAZIONE", "RIVERBERO 2",
                                         "PITCH STRATI", "INI/AREA 1-2", "INI/AREA 3-4", "NASTRO 2",
-                                        "PAN STRATI", "VOLUMI", "SPLIT", "TASTIERA", "MOTORE", "MIDI", "BT"};
+                                        "PAN STRATI", "VOLUMI", "SPLIT", "TASTIERA", "MOTORE", "MIDI", "BT", "SORGENTE"};
 enum { PG_MOTO = 0, PG_GRANI = 1, PG_FORMA = 2, PG_MIX = 3, PG_DLY = 4, PG_RIV = 5, PG_ARP = 6, PG_SEQ = 7, PG_SPEC = 8,
        PG_FILT = 9, PG_STR = 10, PG_LIV = 11, PG_MOTO2 = 12, PG_LFO1 = 13, PG_LFO2 = 14, PG_MOD = 15, PG_RIV2 = 16,
        PG_LPIT = 17, PG_LINI = 18, PG_LAREA = 19,   /* 1.3: the layers' own pitch, start, area (HOME again) */
@@ -165,13 +167,13 @@ enum { PG_MOTO = 0, PG_GRANI = 1, PG_FORMA = 2, PG_MIX = 3, PG_DLY = 4, PG_RIV =
        PG_VOL = 22, PG_SPLIT = 23,          /* 1.5: the layers' volumes (GLO), the keyboard split (HOME) */
        PG_TAST = 24,                        /* 1.6: RETRIG, TASTO, SCALA, TONICA (ENV again) */
        PG_MOT = 25,                         /* 1.8: the engine's own knobs (EDIT again) */
-       PG_MIDI = 26, PG_BT = 27 };          /* BLUETOOTH: GRANA + Bluetooth only (GRANA_BT) */
+       PG_MIDI = 26, PG_BT = 27, PG_SOURCE = 28 };          /* BLUETOOTH: GRANA + Bluetooth only (GRANA_BT) */
 #ifndef GRANA_BT
 #define GRANA_BT 0
 #endif                     /* MIDI (1.2): the clock and MIDI LEARN, settings rather than a preset's parameters */
 /* SELECT turns through these as the buttons sit on the panel: HOME, then FX SEL ENV LFO EDIT GLO left to right,
  * each button's pages in the order it opens them (ARP and SEQ only by their buttons) */
-static const uint8_t PG_ORDER[24] = {PG_STR, PG_SPLIT, PG_LIV, PG_LPIT, PG_LINI, PG_LAREA,   /* HOME (1.5: SPLIT, QUANTITA') */
+static const uint8_t PG_ORDER[25] = {PG_STR, PG_SOURCE, PG_SPLIT, PG_LIV, PG_LPIT, PG_LINI, PG_LAREA,   /* HOME (1.5: SPLIT, QUANTITA') */
                                      PG_FILT, PG_MOD, PG_DLY, PG_NAS2, PG_RIV, PG_RIV2,   /* FX */
                                      PG_MOTO, PG_MOTO2,            /* SEL */
                                      PG_FORMA, PG_TAST,            /* ENV (1.6: TASTIERA) */
@@ -321,6 +323,7 @@ typedef struct {
     uint32_t delay;                         /* frames to wait in this block */
     int32_t ds8;                            /* 1.8.1, GLISSANDO: the step's change a frame, Q20 */
     uint32_t gen;                           /* its layer's load */
+    uint16_t origin;
     uint8_t on, lay;
 } grain_t;
 typedef struct {
@@ -417,6 +420,7 @@ static void spawn(voice_t *v, uint32_t at)
     g->pos = f << 12;
     g->lay = (uint8_t)L;
     g->gen = ly->gen;
+    g->origin = ly->snd == EXT_SOUND ? (uint16_t)((history_w-1024u)&(HISTORY-1)) : 0;
     p = eng.pitch_ct + v->base_ct + ly->ct;
     if (eng.mot == MO_FORMANTI) p = eng.fo_ct + ly->ct;    /* 1.8: read at the sound's own pace, the note is the grains' rate */
     if (eng.jit_ct > 0) p += (int32_t)(xrand() % (uint32_t)(2 * eng.jit_ct + 1)) - eng.jit_ct;
@@ -1249,7 +1253,7 @@ static int32_t neg_ln8(uint32_t u)            /* -ln(u / 65536), Q8 (u 1..65535)
     m = (u << (15u - b)) & 0x7FFFu;
     return (int32_t)(((((16u - b) << 8) - (m >> 7)) * 177u) >> 8);
 }
-static void app_audio(int32_t *out, uint32_t n)
+static void granular_audio(int32_t *out, uint32_t n)
 {
     uint32_t len = 0, v, k, i, t0 = fm1_ticks();
     int32_t gain = eng.gain;
@@ -1322,6 +1326,7 @@ static void app_audio(int32_t *out, uint32_t n)
             lenq = (int32_t)ly->len << 12;
             lofi = ly->lofi;
             s16 = (const int16_t *)((const uint8_t *)smp_mem + ly->off);
+            s16 += g->origin;
             s8 = (const int8_t *)s16;
             pos = g->pos; step = g->step; wph = g->wph; winc = g->winc; gl = g->gl; gr = g->gr;
             if (g->ds8) {                    /* 1.8.1, GLISSANDO: the step moving, Q20 */
@@ -1442,6 +1447,11 @@ static int32_t lfo_depth(int32_t d)         /* 1.5: INTENSITA' -100..100 -> -100
     if (d > 100) d = 100;
     if (d < -100) d = -100;
     return d < 0 ? -d * d : d * d;
+}
+static void app_audio(int32_t *out, uint32_t n)
+{
+    granular_audio(out,n);
+    capture_source(out,n,eng.freeze);
 }
 static int32_t lfo_shape(uint32_t i, uint32_t w)
 {
@@ -1572,7 +1582,7 @@ static void engine_update(void)
     }
     {   /* SPLIT: the zones, one a layer with a sound (the first always has one), at the split notes */
         uint32_t n = 0;
-        for (L = 0; L < NL; L++) if (L == 0u || par[P_SND + L]) zone_lay[n++] = (uint8_t)L;
+        for (L = 0; L < NL; L++) if (L == 0u || par[P_SND + L] || (source_mode && source_layer==L+1)) zone_lay[n++] = (uint8_t)L;
         for (L = 0; L + 1u < NL; L++) zone_pt[L] = par[P_SP1 + L];
         zone_n = par[P_DISP] ? (uint8_t)n : 0u;
     }
@@ -1900,6 +1910,7 @@ static void adpcm_run(uint32_t s, uint32_t from, uint32_t n, uint8_t *dst, uint3
 
 static uint32_t lay_want(uint32_t L)        /* the sound layer L should hold, or NOSND */
 {
+    if (source_layer == L+1 && source_mode) return EXT_SOUND;
     uint32_t v = L == 0u ? par[P_SND] : par[P_SND2 + L - 1u];
     if (L) { if (!v) return NOSND; v -= 1u; }
     return v < nsnd ? v : NOSND;
@@ -1919,11 +1930,11 @@ static int32_t lay_wstart(uint32_t L, uint32_t s, uint32_t cap)   /* a window of
 static uint32_t lay_tload;
 static void layers_sync(int force)
 {
-    uint32_t L, want[NL], need[NL], share[NL], cap, ln, off = 0, left = SMP_BYTES, rem = 0, done = 0, ch = 1, eq, dirty = 0;
+    uint32_t L, want[NL], need[NL], share[NL], cap, ln, off = 0, left = source_mode ? EXT_OFFSET : SMP_BYTES, rem = 0, done = 0, ch = 1, eq, dirty = 0;
     int32_t ws[NL];
     for (L = 0; L < NL; L++) {
         want[L] = lay_want(L);
-        need[L] = want[L] == NOSND ? 0u : ((snd[want[L]].frames + 1u) * (snd[want[L]].lofi ? 1u : 2u) + 1u) & ~1u;
+        need[L] = (want[L] == NOSND || want[L] == EXT_SOUND) ? 0u : ((snd[want[L]].frames + 1u) * (snd[want[L]].lofi ? 1u : 2u) + 1u) & ~1u;
         share[L] = 0;
         if (need[L]) rem++;
     }
@@ -1938,6 +1949,12 @@ static void layers_sync(int force)
     for (L = 0; L < NL; L++) if (need[L] && !(done >> L & 1u)) share[L] = eq;
     for (L = 0; L < NL; L++) {              /* what changes: silenced first, all together */
         layer_t *ly = &lay[L];
+        if (want[L] == EXT_SOUND) {
+            if (ly->snd != EXT_SOUND) { ly->len=0; ++ly->gen; }
+            ly->snd=EXT_SOUND; ly->off=EXT_OFFSET; ly->lofi=ly->r11=0;
+            ly->wstart=0; ly->full=ly->len=HISTORY; ws[L]=0;
+            continue;
+        }
         if (want[L] == NOSND) { ws[L] = 0; if (ly->snd != NOSND || ly->len) { ly->len = 0; ly->gen++; ly->snd = NOSND; ly->full = 0; } continue; }
         cap = share[L] / (snd[want[L]].lofi ? 1u : 2u) - 1u;   /* a frame kept for the interpolation's guard */
         ln = snd[want[L]].frames < cap ? snd[want[L]].frames : cap;
@@ -1969,7 +1986,7 @@ static void layers_sync(int force)
             uint32_t x;
             peak_snd[L] = want[L];
             peak = peaks[L];
-            if (want[L] == NOSND) { for (x = 0; x < 240u; x++) peak[x] = 0; }
+            if (want[L] == NOSND || want[L]==EXT_SOUND) { for (x = 0; x < 240u; x++) peak[x] = 0; }
             else adpcm_run(want[L], 0, 0, 0, snd[want[L]].lofi);
         }
     if (dirty) { ghead = 0; lay_tload = fm1_ms; }
@@ -2716,6 +2733,7 @@ static void value_text(uint32_t p, char *s)
     uint32_t v = par[p];
     char *e = s;
     *s = 0;
+    if (p>=P_SND && p<=P_SND4 && source_layer==p-P_SND+1) { cat(s,source_mode?"ESTERNA":"EXT OFF"); return; }
     if (mot_ignores(p)) { cat(s, "-"); return; }
     if (p == P_MOTORE) { cat(s, MOT_NAME[v & 3u]); return; }
     if (p >= P_M1 && p <= P_M4) {           /* 1.8: the engine's own */
@@ -2953,7 +2971,7 @@ static uint32_t save_mode, save_dest, t_savemode, t_savehold;   /* SAVE asked: w
 static const char *page_btn(uint32_t g)       /* the button a page is under */
 {
     if (g == PG_MOTO || g == PG_MOTO2) return "SEL";
-    if (g == PG_STR || g == PG_SPLIT || g == PG_LIV || (g >= PG_LPIT && g <= PG_LAREA)) return "HOME";
+    if (g == PG_SOURCE || g == PG_STR || g == PG_SPLIT || g == PG_LIV || (g >= PG_LPIT && g <= PG_LAREA)) return "HOME";
     if (g == PG_GRANI || g == PG_MOT) return "EDIT";
     if (g == PG_FORMA || g == PG_TAST) return "ENV";
     if (g == PG_MIX || g == PG_VOL || g == PG_LPAN) return "GLO";
@@ -3074,6 +3092,15 @@ static void draw_lane(uint32_t L, int32_t y0, int32_t lh, uint32_t one)
                                        LANE_COLS(240, 120, 220)};   /* grains, wave in the area, outside, halo, area, halo shade */
     const layer_t *ly = &lay[L];
     const uint8_t *pk = peaks[L];
+    if (ly->snd==EXT_SOUND) {
+        const int16_t *ring=history()+((history_w-1024u)&(HISTORY-1));
+        for (unsigned col=0;col<240;++col) {
+            int32_t a=ring[col*HISTORY/240], b=ring[(col*HISTORY+HISTORY/2)/240];
+            if (a<0) a=-a;
+            if (b<0) b=-b;
+            peaks[L][col]=(uint8_t)((a>b?a:b)*255/32768);
+        }
+    }
     uint32_t len = ly->full, x, k;
     uint16_t cw = LC[L][1], cd = LC[L][2], ch = LC[L][3], ca = LC[L][4], cs = LC[L][5];   /* 1.9: in the layer's colour */
     uint16_t cg = L ? LC[L][0] : mot_acc();  /* the first layer's grains in the engine's colour */
@@ -3209,7 +3236,7 @@ static void draw_wave(void)                  /* 1.9: 120 rows, the canvas holds 
 /* ---- the opening: Mario Texture's GRANA, a wheel of grana cheese with a wedge cut out. It appears whole and solid
  * (dense grains on a 2 px grid, each with its own shade), its crystals glint, then it comes apart into grains. All of
  * it lives in the sound's RAM (no sound is loaded yet): the screen, the grains, the two titles' masks. */
-#define IN_DOTS 4800u
+#define IN_DOTS 4480u
 #define IN_END 3600u
 #define W_CX 120
 #define W_CY 80                              /* the top face's centre */
@@ -3515,6 +3542,9 @@ static void param_change(uint32_t p, int32_t d)
     edited = 1;
     dirty_hdr = 1;
     if (p >= P_SND && p <= P_SND4) layers_sync(0);
+#ifdef GRANA_USB_HW
+    if (p==P_POS && source_mode==SOURCE_FILE && source_layer) seek_file((unsigned)v);
+#endif
     if (p == P_POS || p == P_AREA || p == P_SPRAY || (p >= P_LS1 && p <= P_LA4)) t_posmove = fm1_ms;
     if (p == P_DADO && !v && dice_on) {     /* the dice off: back to the knobs' values */
         static const uint8_t DP[8] = {P_POS, P_AREA, P_SCAN, P_SIZE, P_DENS, P_SPRAY, P_PITCH, P_JIT};
@@ -3977,6 +4007,7 @@ __attribute__((export_name("smc_frame"))) void web_smc_frame(void) { smc_frame()
 __attribute__((export_name("smc_sent"))) uint32_t *web_smc_sent(void) { return smc_sent; }
 __attribute__((export_name("smc_nsent"))) uint32_t web_smc_nsent(void) { uint32_t n = smc_nsent; smc_nsent = 0; return n; }
 #endif
+#include "extusb/source_ui.h"
 static void app_step(void)
 {
     static uint32_t t_wave, dice_seen;
@@ -3991,6 +4022,7 @@ static void app_step(void)
         if (intro) return;
     }
 
+    source_task();
     kb = (uint32_t)(53 + 12 * octave);      /* key 0 = F3 */
     keys = fm1_in.notes;
     down = keys & ~prev_keys;
@@ -4009,21 +4041,23 @@ static void app_step(void)
 
     b = fm1_input_edges(&rel) | smc_btn;
     smc_btn = 0;
+    if (page == PG_SOURCE && !save_mode) source_buttons(&b,&rel);
+    else browsing=0;
     {   /* SEL: MOTO, again MOTO 2; held 0.6 s: the dice */
         static uint32_t t_sel, sel_fired;
         if (b & (1u << BTN_SEL)) { t_sel = fm1_ms; sel_fired = 0; }
-        if ((fm1_in.buttons >> BTN_SEL & 1u) && !sel_fired && fm1_ms - t_sel >= 600u) { sel_fired = 1; dice_throw(); }
+        if (page!=PG_SOURCE && (fm1_in.buttons >> BTN_SEL & 1u) && !sel_fired && fm1_ms - t_sel >= 600u) { sel_fired = 1; dice_throw(); }
         if ((rel & (1u << BTN_SEL)) && !sel_fired && !save_mode) goto_page(page == PG_MOTO ? PG_MOTO2 : PG_MOTO);
     }
     {   /* HOME held 0.6 s: HOLD (a short press is free, for what comes next) */
         static uint32_t t_home, home_fired;
         if (b & (1u << BTN_HOME)) { t_home = fm1_ms; home_fired = 0; }
-        if ((fm1_in.buttons >> BTN_HOME & 1u) && !home_fired && fm1_ms - t_home >= 600u) {
+        if (!browsing && (fm1_in.buttons >> BTN_HOME & 1u) && !home_fired && fm1_ms - t_home >= 600u) {
             home_fired = 1; hold_toggle(keys);
             learn_say(hold ? "HOLD: LE NOTE RESTANO" : "HOLD: SPENTO", 0);   /* 1.8.2: as VIRGO says it */
         }
         if ((rel & (1u << BTN_HOME)) && !home_fired && !save_mode)   /* short: STRATI, SPLIT, QUANTITA', PITCH, INI/AREA 1-2, 3-4 */
-            goto_page(page == PG_STR ? PG_SPLIT : page == PG_SPLIT ? PG_LIV : page == PG_LIV ? PG_LPIT : page == PG_LPIT ? PG_LINI :
+            goto_page(page == PG_STR ? PG_SOURCE : page == PG_SOURCE ? PG_SPLIT : page == PG_SPLIT ? PG_LIV : page == PG_LIV ? PG_LPIT : page == PG_LPIT ? PG_LINI :
                       page == PG_LINI ? PG_LAREA : PG_STR);
     }
     if (save_mode && ((b & ~(1u << BTN_SAVE)) || fm1_ms - t_savemode > 20000u)) {   /* another button, or 20 s: no save */
@@ -4100,6 +4134,7 @@ static void app_step(void)
         if ((d = fm1_enc_take(ENC_KNOB1 + k)) != 0) {
             uint32_t p = pp(page, k);
             if (save_mode) { name_knob(k, d); continue; }
+            if (page == PG_SOURCE) { source_knob(k,d); continue; }
             if (page == PG_MIDI) { midi_knob(k, d); continue; }
 #if GRANA_BT
             if (page == PG_BT) { bt_knob(k, d); continue; }
@@ -4108,6 +4143,7 @@ static void app_step(void)
                 if (p < NP && PMAX[p]) { learn_par = (int32_t)p; t_learn = fm1_ms; learn_try(); }
                 continue;
             }
+            if (page==PG_STR && source_slot_knob(k,d)) continue;
             param_change(p, accel(d, PMAX[p]));
             if (turn_k != k) { if (turn_k < 4u) dirty_cells |= 1u << turn_k; turn_k = k; }   /* 1.9: lit, its value big */
             t_turn = fm1_ms;
@@ -4119,7 +4155,8 @@ static void app_step(void)
             } else if (p == P_DISP) dirty_cells = 0xF;
         }
     if ((d = fm1_enc_take(ENC_SELECT)) != 0) {
-        if (rec) {                          /* in REC: the position, a step's own place in the sound */
+        if (page==PG_SOURCE && !save_mode) source_select(d);
+        else if (rec) {                          /* in REC: the position, a step's own place in the sound */
             param_change(P_POS, accel(d, 200));
             if (page == PG_MOTO) dirty_cells |= 1u;
         } else if (learn_on) { learn_par = P_SND; t_learn = fm1_ms; learn_try(); }
@@ -4213,7 +4250,7 @@ static void app_step(void)
         if (voice[k].gate && voice[k].note >= kb && voice[k].note < kb + 27u) lit |= 1u << (voice[k].note - kb);
     for (k = 0; k < 27u; k++) fm1_led_key(KEY_LED(k), lit >> k & 1u);
     fm1_led_key(BTN_SEL, page == PG_MOTO || page == PG_MOTO2);   /* the button of the page in view, lit */
-    fm1_led_key(BTN_HOME, hold || page == PG_STR || page == PG_SPLIT || page == PG_LIV || (page >= PG_LPIT && page <= PG_LAREA));
+    fm1_led_key(BTN_HOME, hold || page == PG_SOURCE || page == PG_STR || page == PG_SPLIT || page == PG_LIV || (page >= PG_LPIT && page <= PG_LAREA));
     {   /* ARP and SEQ's strip follows what they do */
         static uint32_t was;
         uint32_t now = clk.arp | clk.run << 1 | hold << 2 | (uint32_t)par[P_TASTO] << 3;
@@ -4258,11 +4295,11 @@ static void app_step(void)
 #if GRANA_BT
                 if (page == PG_BT) draw_bt_cell(k); else
 #endif
-                if (page == PG_MIDI) draw_midi_cell(k); else draw_cell(k);
+                if (page == PG_SOURCE) source_cell(k); else if (page == PG_MIDI) draw_midi_cell(k); else draw_cell(k);
                 dirty_cells &= ~(1u << k);
             }
         }
-    if (fm1_ms - t_wave >= 40u) { t_wave = fm1_ms; draw_wave(); }
+    if (fm1_ms - t_wave >= 40u) { t_wave = fm1_ms; if (page==PG_SOURCE && !save_mode) source_display(); else draw_wave(); }
 
     if (save_pending && quiet() && fm1_ms - t_save > 300u) {   /* the erase stops the sound: only when silent */
         presets_flush();

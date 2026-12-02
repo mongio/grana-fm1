@@ -1,3 +1,11 @@
+## Grana 1.9.1 USB · branch di prova per FM‑1
+
+Questa versione aggiunge la pagina **HOME → SORGENTE**. Puoi scegliere il microfono USB, l’audio dal telefono o un WAV su SD o chiavetta prima di assegnarlo a uno dei quattro strati.
+
+[Scarica il pacchetto completo](https://raw.githubusercontent.com/mongio/grana-fm1/test/usb-sorgente/prova-usb/GRANA_FM1_1_9_1_USB_TEST.zip) · [Guida alla prova](prova-usb/LEGGIMI.txt) · [Firmware standard e Bluetooth](prova-usb/Firmware)
+
+Estrai lo ZIP e apri `grana-editor.html` sul computer. Per provare lo streaming, copia `PROVA12.WAV` sul supporto FAT16 o FAT32. I pacchetti sono stati avviati in emulazione. Il collaudo USB con FM‑1, Zoom H2n e Samsung A53 fisici è ancora da effettuare.
+
 # Mario Texture's GRANA
 
 **A granular sample player for the M-VAVE FM-1**, in the spirit of the MicroGranny 2: four layers of samples played by

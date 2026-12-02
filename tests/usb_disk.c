@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Synthetic fragmented FAT volume. The disk, directory, WAV and stream readers
+ * are the production code. Only READ(10) and the unused physical SIE are mocked. */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <assert.h>
+enum { S_INDEX,S_TXCSR1,S_RXCSR1,S_RXCOUNT1,S_FADDR,S_TXMAXP,S_TXCSR2,S_RXMAXP,S_RXCSR2 };
+#define FM1_TICKS_PER_US 24
+#define RING_PUBLISH() ((void)0)
+static uint32_t fm1_ticks(void){return 0;}
+#define fm1_wdt_feed() ((void)0)
+#define sie_rd(r) 0u
+#define sie_wr(r,v) ((void)0)
+#define fm1_usb_ep_send(...) ((void)0)
+#define fm1_usb_rx_sync() ((void)0)
+#define uh_ctl(...) 0
+#define fm1_usb_ep_txbuf(...) ((void)0)
+#define fm1_usb_ep_rxbuf(...) ((void)0)
+#define fm1_usb_ep_enable(...) ((void)0)
+#define uh_wait(...) ((void)0)
+static int image_read(uint32_t,uint8_t *);
+#define US_TEST_READ image_read
+#include "../firmware/src/extusb/disk.h"
+#include "../firmware/src/extusb/files.h"
+static int16_t fifo[FILE_FIFO];
+static int16_t *file_fifo(void){return fifo;}
+static uint32_t test16, offset, sectors, fat_size, rootsec, datasec, file_size, rate, bits, channels;
+static unsigned reads;
+static void le(uint8_t *d,unsigned n,uint32_t v){while(n--){*d++=v; v>>=8;}}
+static uint32_t chain(unsigned index){return 5+index*2;}
+static int image_read(uint32_t lba,uint8_t *b)
+{
+    ++reads; memset(b,0,512);
+    if (!lba && offset) { le(b+454,4,offset);return 0; }
+    if(lba<offset || lba-offset>=sectors) return -1;
+    lba-=offset;
+    if (!lba) {
+        le(b+11,2,512); b[13]=1; b[14]=1;b[16]=1; le(b+32,4,sectors);
+        if(test16){le(b+17,2,16);le(b+22,2,fat_size);}
+        else {le(b+36,4,fat_size);le(b+44,4,2);}
+    } else if(lba<=fat_size){
+        unsigned width=test16?2:4;
+        for(unsigned j=0;j<512;j+=width){
+            unsigned c=((lba-1)*512+j)/width, next=0;
+            if(c==2||c==3) next=~0u;
+            if(c>=5 && c%2) next=(c-5)/2+1<(file_size+511)/512 ? c+2:~0u;
+            le(b+j,width,next);
+        }
+    } else if(lba==rootsec) {
+        memcpy(b,"ZOOM       ",11); b[11]=16; le(b+26,2,3);
+    } else if(lba==datasec+1) {
+        memcpy(b,"TEST    WAV",11); le(b+26,2,5);le(b+28,4,file_size);
+    } else {
+        unsigned c=lba-datasec+2;
+        if(c<5 || !(c%2))return -1;
+        unsigned start=(c-5)/2*512;
+        uint8_t h[44]={0}; memcpy(h,"RIFF",4);le(h+4,4,file_size-8);memcpy(h+8,"WAVEfmt ",8);
+        le(h+16,4,16);le(h+20,2,1);le(h+22,2,channels);le(h+24,4,rate);
+        unsigned stride=channels*bits/8;
+        le(h+28,4,rate*stride);le(h+32,2,stride);le(h+34,2,bits);memcpy(h+36,"data",4);le(h+40,4,file_size-44);
+        for(unsigned i=0;i<512;i++){
+            unsigned at=start+i;
+            if(at<44){b[i]=h[at];continue;}
+            unsigned frame=(at-44)/stride, byte=(at-44)%stride, ch=byte/(bits/8);
+            int32_t sample=1000+(int32_t)(frame/4096)+ch*2000;
+            b[i]=(uint32_t)(sample*(bits==24?256:1))>>(8*(byte%(bits/8)));
+        }
+    }
+    return 0;
+}
+static void check(unsigned small,unsigned hz,unsigned depth_bits,unsigned ch)
+{
+    test16=small; rate=hz;bits=depth_bits;channels=ch;offset=small?0:2048;
+    sectors=small?60000:100000;fat_size=small?240:790;
+    rootsec=1+fat_size;datasec=rootsec+(small?1:0);
+    file_size=44+2400000*ch*(bits/8);
+    us_lba=~0u;depth=0;assert(!disk_volume());path[0]=us_root;
+    assert(!disk_list(0)&&listed==1&&entries[0].folder);path[++depth]=entries[0].first;
+    assert(!disk_list(0)&&listed==1&&!strcmp(entries[0].name,"TEST.WAV"));
+    assert(!open_wave(&entries[0],&playing)); phase=file_sum=file_r=file_w=0;
+    for(unsigned i=0;i<120;++i){
+        assert(!pump_file()); assert(file_w>file_r);
+        int v=fifo[file_r&(FILE_FIFO-1)]; assert(v>=1000+(ch-1)*1000 && v<1100+(ch-1)*1000);
+        file_r=file_w;
+    }
+    playing.pos=playing.begin+2000000*playing.stride;phase=file_sum=0;
+    unsigned loops=0;
+    while(file_w==file_r && loops++<5000) assert(!pump_file());
+    assert(file_w>file_r && fifo[file_r&(FILE_FIFO-1)]==1000+2000000/4096+(ch-1)*1000);
+    printf("FAT%u %u Hz %u-bit x%u, seek frame 2000000 OK\n",small?16:32,hz,depth_bits,ch);
+}
+int main(void)
+{
+    unsigned rates[]={11025,22050,44100,48000};
+    for(unsigned f=0;f<2;f++) for(unsigned i=0;i<4;i++)
+        for(unsigned bits=16;bits<=24;bits+=8) for(unsigned c=1;c<=2;c++) check(f,rates[i],bits,c);
+    return 0;
+}

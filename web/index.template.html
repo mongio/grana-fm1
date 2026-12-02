@@ -233,6 +233,7 @@
     </div>
   </section>
 
+  __USB_CONVERTER_HTML__
   <section class="tray" aria-labelledby="bankTitle">
     <h2 id="bankTitle">Banca campioni</h2>
     <p>Trascina qui i tuoi file audio o aggiungili col pulsante. Ogni campione diventa mono a 22 kHz, oppure a 11 kHz: metà spazio e ancora più grana. HIFI lo tiene a 16 bit mentre suona, LOFI a 8 bit, con la grana dei vecchi campionatori (in RAM entra il doppio). Due banche: quella <b>di fabbrica</b> sta dentro il firmware e cambia solo reinstallando; quella <b>utente</b> sta in una zona a parte della memoria dell’FM-1 e la mandi con “Invia la banca utente”, senza reinstallare. I suoni nuovi vanno nella banca utente, a 11 kHz e LOFI; con ⇄ passi un campione all’altra banca.</p>
@@ -318,7 +319,7 @@
     <div>
       <h2>Come si suona</h2>
       <p>Ogni tasto genera una nuvola di grani presi dal campione. Il Do centrale, con l’ottava a zero, suona il campione alla sua altezza originale. Le quattro manopole cambiano i parametri della pagina che vedi sullo schermo; le pagine si aprono con i loro pulsanti (HOME, FX, SEL, ENV, LFO, EDIT, GLO, ARP, SEQ) e il pulsante della pagina si accende. SELECT sceglie il campione, ALGORITHM il motore (CLASSICO, STIRAMENTO, FORMANTI, RISONATORE: vedi MOTORE); FX passa in giro da filtro a modulazione, nastro e riverbero; i grani accesi compaiono sulla forma d’onda, con un colore per ogni strato.</p>
-      <p>HOME, premuto e lasciato, apre STRATI: fino a quattro campioni suonati insieme dalla stessa nuvola; premuto ancora, SPLIT, QUANTITA’, PITCH STRATI, INI/AREA 1-2 e INI/AREA 3-4. GLO apre VOLUMI, poi PAN STRATI, MIX e infine MIDI. In alto a sinistra c’è il nome del preset in uso, al centro il suo numero e il motore, a destra la batteria (quattro tacche verdi, tre verdi, due gialle, una rossa che lampeggia quando è quasi scarica; un fulmine verde quando l’FM-1 è alimentato da un computer). Gli strati si dividono la memoria: un campione che non ci sta intero viene caricato solo in parte, attorno al punto che stai granulando (la linea grigia in alto sulla forma d’onda), e la parte segue la POSIZIONE.</p>
+      <p>HOME, premuto e lasciato, apre STRATI: fino a quattro campioni suonati insieme dalla stessa nuvola; premuto ancora, SORGENTE, SPLIT, QUANTITA’, PITCH STRATI, INI/AREA 1-2 e INI/AREA 3-4. GLO apre VOLUMI, poi PAN STRATI, MIX e infine MIDI. In alto a sinistra c’è il nome del preset in uso, al centro il suo numero e il motore, a destra la batteria (quattro tacche verdi, tre verdi, due gialle, una rossa che lampeggia quando è quasi scarica; un fulmine verde quando l’FM-1 è alimentato da un computer). Gli strati si dividono la memoria: un campione che non ci sta intero viene caricato solo in parte, attorno al punto che stai granulando (la linea grigia in alto sulla forma d’onda), e la parte segue la POSIZIONE.</p>
       <p>Trascina le manopole in su o in giù, oppure usa la rotella del mouse. Con una manopola selezionata funzionano anche le frecce.</p>
     </div>
     <div>
@@ -333,8 +334,9 @@
         <dt>MIX</dt><dd>apertura stereo, compressore finale (tiene insieme strati e risonanze; più lo alzi più schiaccia), USCITA a 12 BIT (la grana dei vecchi campionatori, senza dither) o 16 BIT, volume</dd>
         <dt>FILTRO</dt><dd>modo (passa-basso 24 dB tipo ladder, passa-basso 12 dB, passa-banda nasale, passa-alto 12 e 24 dB, notch doppio), frequenza da 30 Hz a 15 kHz per i passa-basso e da 80 Hz a 8 kHz per gli altri (200 passi), risonanza a mezzi passi (il volume viene compensato), movimento: un LFO lento (un giro ogni 8–13 secondi) che sposta la frequenza fino a tre ottave</dd>
         <dt>STRATI</dt><dd>il suono di ogni strato: il primo è quello di SELECT, gli altri tre OFF o un campione della banca</dd>
-        <dt>SPLIT (HOME, seconda volta)</dt><dd>DISPOSIZIONE: SOVRAPPOSTI (ogni nota suona tutti gli strati, come prima) o SPLIT (la tastiera divisa in zone, una per ogni strato con un campione, dal più basso). SPLIT 1–3: le note dove comincia la zona successiva; dopo aver girato uno dei tre, entro 5 secondi puoi premere un tasto per metterlo lì. Valgono anche per le note MIDI, l’ARP e il SEQ. Quelli tra parentesi non servono con gli strati accesi</dd>
-        <dt>QUANTITA’ (HOME, terza volta)</dt><dd>quanti grani prende ogni strato: a 100 tutti alla pari, a OFF lo strato tace (era LIVELLI sotto GLO)</dd>
+        <dt>SORGENTE (HOME, seconda volta)</dt><dd>K1 sceglie TEL/PC, MIC USB o FILE USB. K2 assegna l’ingresso a uno strato, K3 regola il livello e K4 il monitor diretto. Per un file usa SELECT per scorrere e SEL per aprire o confermare. HOME risale di una cartella. In live, SEL trattiene o rilascia il frammento con Freeze.</dd>
+        <dt>SPLIT (HOME, terza volta)</dt><dd>DISPOSIZIONE: SOVRAPPOSTI (ogni nota suona tutti gli strati, come prima) o SPLIT (la tastiera divisa in zone, una per ogni strato con un campione, dal più basso). SPLIT 1–3: le note dove comincia la zona successiva; dopo aver girato uno dei tre, entro 5 secondi puoi premere un tasto per metterlo lì. Valgono anche per le note MIDI, l’ARP e il SEQ. Quelli tra parentesi non servono con gli strati accesi</dd>
+        <dt>QUANTITA’ (HOME, quarta volta)</dt><dd>quanti grani prende ogni strato: a 100 tutti alla pari, a OFF lo strato tace (era LIVELLI sotto GLO)</dd>
         <dt>PITCH STRATI, INI/AREA 1-2, INI/AREA 3-4 (HOME di nuovo)</dt><dd>per ogni strato, in aggiunta ai comandi generali: intonazione (al cent fino a ±25 cent, poi a quarti di tono fino a ±24 semitoni; anche destinazione degli LFO); poi inizio e area raggruppati per strato: inizio spostato fino a ±50% del campione, area dal 0 al 200% di quella generale</dd>
         <dt>VOLUMI (GLO)</dt><dd>il volume vero di ogni strato, indipendente da quanti grani prende</dd>
         <dt>PAN STRATI (GLO, seconda volta)</dt><dd>il posto di ogni strato tra sinistra e destra; STEREO (in MIX) sparpaglia i grani attorno a quel posto. Anche destinazione degli LFO</dd>
@@ -448,6 +450,37 @@ return { Updater };
 })();
 </script>
 <script>
+__USB_SAMPLES_JS__
+const usbInput=document.getElementById('usbInput'), usbSave=document.getElementById('usbSave'), usbResult=document.getElementById('usbResult');
+usbInput.addEventListener('change',()=>{ usbSave.disabled=!usbInput.files.length; });
+usbSave.addEventListener('click',async()=>{
+  const file=usbInput.files[0]; if (!file) return;
+  const name=file.name.replace(/\.[^.]+$/,'')+'-grana.wav';
+  let stream=null, chunks=[], link=null;
+  usbSave.disabled=usbInput.disabled=true;
+  try {
+    if (window.showSaveFilePicker) {
+      let handle;
+      try { handle=await showSaveFilePicker({suggestedName:name,types:[{description:'WAV audio',accept:{'audio/wav':['.wav']}}]});
+      } catch (e) { if (!['SecurityError','NotAllowedError'].includes(e.name)) throw e; }
+      if (handle) stream=await handle.createWritable();
+    }
+    usbResult.textContent='Preparazione…';
+    const result=await UsbSamples.convert(file,document.getElementById('usbProfile').value,
+      chunk=>stream ? stream.write(chunk):chunks.push(chunk),
+      ratio=>usbResult.textContent='Preparazione '+Math.round(ratio*100)+'%');
+    if (stream) { await stream.close(); stream=null; }
+    else {
+      const url=URL.createObjectURL(new Blob(chunks,{type:'audio/wav'}));
+      link=document.createElement('a'); link.href=url; link.download=name; link.textContent='Scarica '+name;
+      link.click(); const old=usbResult.dataset.url; if (old) URL.revokeObjectURL(old); usbResult.dataset.url=url;
+    }
+    usbResult.textContent=result+(link?' · ':' · Salvato'); if (link) usbResult.append(link);
+  } catch(e) {
+    if (stream) await stream.abort().catch(()=>{});
+    usbResult.textContent=e.name==='AbortError'?'Salvataggio annullato.':'Conversione interrotta. '+e.message;
+  } finally { usbSave.disabled=usbInput.disabled=false; }
+});
 const WASM_B64 = "__WASM_B64__";
 const $ = (id) => document.getElementById(id);
 const note = (t) => { $('note').textContent = t; };
@@ -468,7 +501,7 @@ const BUTTONS = [
   [0, 'OCT−', 62, 398, 112, 44, 'ottava giù / REC: pausa'], [1, 'OCT+', 186, 398, 112, 44, 'ottava su / REC: legato'],
   [2, 'FX', 906, 232, 50, 64, 'filtro, modulazione, nastro 1-2, riverbero 1-2'], [3, 'SEL', 964, 232, 50, 64, 'moto, moto 2 · tieni: dado'], [4, 'ENV', 1022, 232, 50, 64, 'FORMA'],
   [5, 'LFO', 1080, 232, 50, 64, 'lfo 1, lfo 2, speciali'], [6, 'EDIT', 1138, 232, 50, 64, 'grani, motore'], [7, 'GLO', 1196, 232, 50, 64, 'livelli, pan, mix, midi (bluetooth)'],
-  [8, 'HOME', 906, 308, 50, 64, 'strati, pitch, inizio, area · tieni: hold'], [9, 'SAVE', 964, 308, 50, 64, 'salva'], [10, 'ARP', 1022, 308, 50, 64, 'arpeggio'],
+  [8, 'HOME', 906, 308, 50, 64, 'strati, sorgente, split, quantità, pitch, inizio, area · tieni: hold'], [9, 'SAVE', 964, 308, 50, 64, 'salva'], [10, 'ARP', 1022, 308, 50, 64, 'arpeggio'],
   [11, 'SEQ', 1080, 308, 50, 64, 'sequencer'], [12, 'PLAY', 1138, 308, 50, 64, 'avvio'], [13, 'REC', 1196, 308, 50, 64, 'passi'],
 ];
 /* the encoders: id, label, centre x, y, radius, what it does (the four KNOBs follow the page) */
@@ -499,7 +532,13 @@ const PAGE_KNOBS = [
   ['area 1', 'area 2', 'area 3', 'area 4'],
   ['variazione', 'tono', 'passo', ''],
   ['pan 1', 'pan 2', 'pan 3', 'pan 4'],
+  ['volume 1', 'volume 2', 'volume 3', 'volume 4'],
+  ['split 1', 'split 2', 'split 3', 'disposizione'],
+  ['retrig', 'tasto', 'scala', 'tonica'],
+  ['motore 1', 'motore 2', 'motore 3', 'motore 4'],
   ['clock in', 'clock out', 'learn', 'cancella'],
+  ['Bluetooth', 'dispositivo', '', ''],
+  ['tipo', 'strato', 'ingresso', 'monitor'],
 ];
 
 let node = null, ctx = null, keysMask = 0;
@@ -971,7 +1010,7 @@ $('upeek').addEventListener('click', async () => {
 });
 
 /* ================================================================== the sample bank */
-const SR = 22050, MAX_HIFI = 101902, MAX_LOFI = 203806, BANK_MAX = 48, UB_ROOM = 0x45000;   /* 1.6: 48 sounds in the two banks; the user bank's flash */
+const SR = 22050, MAX_HIFI = 99310, MAX_LOFI = 198622, BANK_MAX = 48, UB_ROOM = 0x45000;   /* 1.6: 48 sounds in the two banks; the user bank's flash */
 const APP_PLAIN = b64bytes("__APP_B64__"), APP_BT = b64bytes("__APP_BT_B64__"), BANK_DEFAULT = b64bytes("__BANK_B64__");
 let APP_CODE = APP_PLAIN;                    /* the package chosen: GRANA, or GRANA + Bluetooth (its code is longer) */
 let BANK_ROOM = FWSC.bankRoom(APP_CODE);

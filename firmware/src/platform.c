@@ -66,7 +66,18 @@ static volatile uint32_t fm1_ms;                /* milliseconds since power-on (
 #define FELUCCA_CDC 0
 #define FELUCCA_UAC 1
 #define FELUCCA_UART 1                          /* GRANA 1.2: MIDI IN on the TRS jack */
-#include "usb.c"
+#define GRANA_USB_HW 1
+#define USB_WORK __attribute__((section(".usb_work")))
+#define FELUCCA_UAC_RING_ATTR USB_WORK
+#define FELUCCA_USB_HOST 1
+#define FELUCCA_USB_HOST_NAME 1
+#define FELUCCA_USB_MANUFACTURER "Mario Texture"
+#define FELUCCA_USB_PRODUCT "GRANA FM-1"
+#define FELUCCA_UAC_OUT 1
+#define MARIO_MIC_LAB 1
+#include "extusb/mic_profile.c"
+#include "extusb/mic_audio.c"
+#include "extusb/usb.c"
 #include "midi_uart.c"
 
 /* ---- flash: read anywhere; erase / program only the update's staging area and the settings sector */
@@ -265,8 +276,10 @@ void fm1_timer5_irq(void)
     if (++sub == 10u)
         sub = 0;
     if (in_audio) {
-        if (usb_due)
-            uac_service();
+        if (usb_due) {
+            if (uh.on) { if (uh.run) uh_poll(); }
+            else uac_service();
+        }
         return;
     }
     if (owed) {
@@ -298,12 +311,12 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         app_audio(o, HALF_FRAMES);
         for (i = 0; i < HALF_WORDS; i++) {
             int32_t v = (o[i] * master_q12) >> 12;
-            o[i] = v > 32767 ? 32767 : v < -32767 ? -32767 : v;
+            o[i] = (v > 32767 ? 32767 : v < -32767 ? -32767 : v) * 256;
         }
         for (b = 0; b < HALF_FRAMES; b += 32u)
             uac_tap(o + 2u * b, 32u);           /* the computer records what the speaker plays */
         for (i = 0; i < HALF_WORDS; i++)
-            o[i] <<= 7;
+            o[i] >>= 1;
         fm1_audio_ack_half();
     }
     in_audio = 0;
@@ -316,6 +329,7 @@ static void platform_poll(void)
     static int32_t knob_avg = 512 * 16;
     int32_t a;
     fm1_wdt_feed();
+    usb_host_task(fm1_ms);
     usb_retry(fm1_ms);
     {   /* the app's own SysEx (F0 7D 47 52 ...: GRANA's presets), before the updater looks at the frame */
         const uint8_t *p;
@@ -393,6 +407,8 @@ void fm1_cstart(void)
         fm1_enter_uboot();
     fm1_irq_init();
     for (d = _bss_start; d < _bss_end; d++) *d = 0;
+    extern uint32_t _usb_start[], _usb_end[];
+    for (d = _usb_start; d < _usb_end; d++) *d = 0;
     for (d = _pool_start; d < _pool_end; d++) *d = 0;
     for (s = _data_load, d = _data_start; d < _data_end; s++, d++) *d = *s;
     for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++) *d = *s;
