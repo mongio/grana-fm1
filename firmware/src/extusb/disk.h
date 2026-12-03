@@ -112,21 +112,24 @@ static int us_scsi(const uint8_t *cdb, uint32_t clen, uint8_t *d, uint32_t n)
     return 1;                                              /* (the command went through; the stick said no) */
 }
 
-static int us_read(uint32_t lba)                           /* a 512-byte sector into us_sec */
+/* Read consecutive logical sectors with one Bulk-Only command. */
+static int disk_read_sectors(uint32_t lba, unsigned count, uint8_t *dst)
 {
-    uint8_t cdb[10] = {0x28, 0, (uint8_t)(lba >> 24), (uint8_t)(lba >> 16), (uint8_t)(lba >> 8), (uint8_t)lba,
-                       0, 0, 1, 0};
-    if (lba == us_lba)
-        return 0;
-    us_lba = ~0u;
-#ifdef US_TEST_READ                                        /* tests/usbstick_test.c: a disk image */
-    if (US_TEST_READ(lba, us_sec))
-        return us_fail("READ ERROR");
-    us_lba = lba;
+#ifdef US_TEST_READ
+    for (unsigned i=0;i<count;++i)
+        if (US_TEST_READ(lba+i,dst+512*i)) return us_fail("READ ERROR");
     return 0;
+#else
+    uint8_t cdb[10]={0x28,0,(uint8_t)(lba>>24),(uint8_t)(lba>>16),(uint8_t)(lba>>8),
+                     (uint8_t)lba,0,0,(uint8_t)count,0};
+    return us_scsi(cdb,10,dst,count*512u) ? -1 : 0;
 #endif
-    if (us_scsi(cdb, 10, us_sec, 512))
-        return -1;
+}
+static int us_read(uint32_t lba)
+{
+    if (lba==us_lba) return 0;
+    us_lba=~0u;
+    if (disk_read_sectors(lba,1,us_sec)) return -1;
     us_lba = lba;
     return 0;
 }

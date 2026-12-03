@@ -59,6 +59,25 @@ typedef struct { uint32_t first, cluster, index, size, pos, begin, end, rate, st
 static Wave playing;
 static uint32_t phase;
 static int32_t file_sum;
+/* Only PCM payload uses read-ahead. Directory/FAT reads have their own cache.
+ * Never cross a FAT cluster or read a sector beyond the WAV payload. */
+static unsigned cache_lba, cache_count;
+static const uint8_t *wave_sector(Wave *w, unsigned sector)
+{
+    unsigned lba=disk_lba(w->cluster)+sector;
+    if (w->rate!=96000 || !w->end)
+        return us_read(lba) ? 0 : us_sec;
+    if (lba-cache_lba>=cache_count) {
+        unsigned count=us_spc-sector;
+        unsigned sectors_left=1u+((w->end-1u)/512u-w->pos/512u);
+        if (count>8) count=8;
+        if (count>sectors_left) count=sectors_left;
+        cache_count=0;
+        if (disk_read_sectors(lba,count,wave_blocks())) return 0;
+        cache_lba=lba; cache_count=count;
+    }
+    return wave_blocks()+512u*(lba-cache_lba);
+}
 static int span(Wave *w, uint8_t *dst, unsigned n)
 {
     if (w->pos>w->size || n>w->size-w->pos) return -1;
@@ -68,17 +87,26 @@ static int span(Wave *w, uint8_t *dst, unsigned n)
         while (w->index<target && w->cluster>=2 && w->cluster<cluster_limit) {
             w->cluster=disk_next(w->cluster); ++w->index;
         }
-        if (w->cluster<2 || w->cluster>=cluster_limit || us_read(disk_lba(w->cluster)+(w->pos/512)%us_spc)) return -1;
+        if (w->cluster<2 || w->cluster>=cluster_limit) return -1;
+        const uint8_t *sector=wave_sector(w,(w->pos/512)%us_spc);
+        if (!sector) return -1;
         unsigned index=w->pos&511, take=512-index;
         if (take>n) take=n;
-        memcpy(dst,us_sec+index,take);
+        memcpy(dst,sector+index,take);
         w->pos+=take; dst+=take; n-=take;
     }
     return 0;
 }
+/* PCM8 uses unsigned bytes with silence at 128. Wider PCM is little-endian signed. */
+static int16_t wav_sample(const uint8_t *p, unsigned width)
+{
+    if (width==1) return ((int32_t)p[0]-128)*256;
+    return (int16_t)us_le(p+width-2,2);
+}
 static int open_wave(const FileEntry *e, Wave *w)
 {
     uint8_t h[16];
+    cache_count=0;
     *w=(Wave){.first=e->first,.cluster=e->first,.size=e->size};
     if (span(w,h,12)||memcmp(h,"RIFF",4)||memcmp(h+8,"WAVE",4)) return -1;
     if (us_le(h+4,4)<4 || us_le(h+4,4)>w->size-8) return -1;
@@ -90,9 +118,9 @@ static int open_wave(const FileEntry *e, Wave *w)
         if (!memcmp(h,"fmt ",4)) {
             if (n<16 || span(w,h,16) || us_le(h,2)!=1) return -1;
             w->channels=us_le(h+2,2); w->rate=us_le(h+4,4); w->stride=us_le(h+12,2); w->bits=us_le(h+14,2);
-            if ((w->channels!=1 && w->channels!=2) || (w->bits!=16 && w->bits!=24) ||
+            if ((w->channels!=1 && w->channels!=2) || (w->bits!=8 && w->bits!=16 && w->bits!=24) ||
                 w->stride!=w->channels*(w->bits/8) ||
-                (w->rate!=11025 && w->rate!=22050 && w->rate!=44100 && w->rate!=48000)) return -1;
+                (w->rate!=11025 && w->rate!=22050 && w->rate!=44100 && w->rate!=48000 && w->rate!=96000)) return -1;
         } else if (!memcmp(h,"data",4)) {
             if (!w->stride || n<w->stride || n%w->stride) return -1;
             w->begin=pos; w->end=pos+n; return 0;
@@ -119,6 +147,9 @@ static int pump_file(void)
 {
     uint8_t bytes[96*6];
     uint32_t w=file_w, space=FILE_FIFO-(w-file_r), budget=768;
+    /* All supported rates share a 75 Hz divisor. The maximum integral of a
+     * full-scale sample at 96 kHz is now 32768 * 1280, within signed 32 bits. */
+    unsigned period=playing.rate/75u;
     if (playing.pos>=playing.end) playing.pos=playing.begin;
     /* A seek across a long FAT chain yields back to the panel every 16 links. */
     unsigned target=playing.pos/(512u*us_spc);
@@ -139,18 +170,18 @@ static int pump_file(void)
         for (unsigned i=0;i<n;++i) {
             unsigned width=playing.bits/8;
             uint8_t *p=bytes+i*playing.stride;
-            int32_t sample=(int16_t)us_le(p+width-2,2);
-            if (playing.channels==2) sample=(sample+(int16_t)us_le(p+2*width-2,2))/2;
+            int32_t sample=wav_sample(p,width);
+            if (playing.channels==2) sample=(sample+wav_sample(p+width,width))/2;
             /* Integrate over an output frame. This averages adjacent high-rate frames
              * and keeps fractional timing across disk sectors and buffer boundaries. */
-            unsigned remaining=22050;
+            unsigned remaining=22050u/75u;
             while (remaining) {
-                unsigned units=playing.rate-phase;
+                unsigned units=period-phase;
                 if (units>remaining) units=remaining;
                 file_sum+=sample*(int32_t)units;
                 phase+=units; remaining-=units;
-                if (phase==playing.rate) {
-                    file_fifo()[w++&(FILE_FIFO-1)]=(int16_t)(file_sum/(int32_t)playing.rate);
+                if (phase==period) {
+                    file_fifo()[w++&(FILE_FIFO-1)]=(int16_t)(file_sum/(int32_t)period);
                     --space; phase=0; file_sum=0;
                 }
             }

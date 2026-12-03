@@ -6,6 +6,10 @@ enum { SOURCE_OFF, SOURCE_PHONE, SOURCE_MIC, SOURCE_FILE };
 #define EXT_BYTES ((2u*HISTORY+1u+4096u)*2u)
 #define EXT_OFFSET (SMP_BYTES-EXT_BYTES)
 static int16_t *history(void) { return smp_mem + EXT_OFFSET/2; }
+#define FILE_CACHE_OFFSET (EXT_OFFSET-4096u)
+#ifdef GRANA_USB_HW
+static uint8_t *wave_blocks(void) { return (uint8_t *)smp_mem+FILE_CACHE_OFFSET; }
+#endif
 static int16_t *file_fifo(void) { return history()+2*HISTORY+1; }
 static volatile unsigned source_mode, recording, history_w, source_monitor, source_gain=100, source_meter;
 static volatile unsigned source_layer; /* 0 unassigned, 1..4 layer */

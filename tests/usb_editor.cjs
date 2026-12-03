@@ -19,5 +19,14 @@ const {convert,inspect,header}=require('../web/usb_samples.js');
     }
     console.log(profile,fmt.frames,hz,channels,'OK');
   }
+  for(const bits of [8,16,24]){
+    const frames=256, raw=new Uint8Array(frames*bits/8), h=header(frames,96000,1);
+    const v=new DataView(h.buffer); v.setUint32(4,36+raw.length,true);
+    v.setUint32(28,96000*bits/8,true); v.setUint16(32,bits/8,true); v.setUint16(34,bits,true);
+    v.setUint32(40,raw.length,true);
+    const wav=new Blob([h,raw]), chunks=[];
+    await convert(wav,'auto',c=>chunks.push(c));
+    assert.deepEqual(await new Blob(chunks).arrayBuffer(),await wav.arrayBuffer());
+  }
   const bad=new Blob([header(1000,44100,1)]); await assert.rejects(inspect(bad));
 })().catch(err=>{console.error(err);process.exit(1);});

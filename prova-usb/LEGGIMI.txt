@@ -1,4 +1,4 @@
-GRANA 1.9.1 USB · versione locale di prova per M‑VAVE FM‑1
+GRANA 1.9.2 USB · versione locale di prova per M‑VAVE FM‑1
 
 Installazione
 Estrai lo ZIP. Apri grana-editor.html in Chrome o Edge sul computer e usa
@@ -26,7 +26,10 @@ avvia l’audio sul telefono e usa STRATO 1 come nella prova con lo Zoom.
 Per ritornare all’editor USB-MIDI del computer seleziona OFF o TEL/PC.
 
 WAV da chiavetta o SD
-Copia PROVA12.WAV sulla chiavetta o in una cartella della SD. Per lo Zoom
+Copia ZOOM96.WAV (96 kHz, stereo, 24 bit) e PCM8.WAV (22,05 kHz,
+mono, 8 bit) sulla SD o sulla chiavetta. ZOOM96 suona prima a sinistra
+e poi a destra in preascolto stereo. In Grana entrambi i toni arrivano
+allo strato in mono. PROVA12.WAV è il riferimento della versione precedente. Per lo Zoom
 puoi lasciare la scheda inserita e passare da AUDIO I/F a SD CARD READER.
 Torna su SORGENTE e scegli FILE USB. Usa il tuo hub alimentato.
 Con SUPPORTO PRONTO premi SEL, ruota SELECT per scorrere e premi SEL
@@ -54,7 +57,7 @@ Lettura USB Mass Storage Bulk-Only, USB full-speed, settori da 512 byte,
 FAT16 o FAT32 direttamente sul volume oppure sulla prima partizione MBR.
 Un hub full-speed alimentato, una sola periferica selezionata. exFAT,
 NTFS e GPT non sono implementati. WAV RIFF PCM intero formato 1,
-16/24 bit, mono/stereo, a 11.025, 22.050, 44.100 o 48.000 Hz.
+8/16/24 bit, mono/stereo, a 11.025, 22.050, 44.100, 48.000 o 96.000 Hz.
 L’FM‑1 legge il supporto in sola lettura. Freeze conserva l’audio in RAM
 fino al rilascio o al cambio della sorgente.
 
@@ -75,8 +78,8 @@ ricostruiti dall’editor e avviati nell’emulatore del processore FM‑1.
 Prove software con audio sintetico nei quattro motori, monitor a zero,
 Freeze/ripresa, lettura e ricerca su volumi FAT16/FAT32 frammentati,
 tutti i formati PCM dichiarati ed esportazione WAV/MP3 in Chromium.
-Da collaudare sull’FM‑1 fisico: enumerazione di Zoom, telefono e supporto,
-continuità dello streaming sotto carico e latenza percepita.
+La navigazione nelle cartelle dello Zoom è stata provata sulla 1.9.1.
+Per la 1.9.2 prova un WAV stereo a 96 kHz/24 bit con un preset denso.
 
 Sorgenti e crediti
 La cartella Sorgenti è una copia di lavoro di Grana 1.9, base a2f72c6e.
@@ -84,7 +87,7 @@ Il trasporto USB deriva da Mario Mic Lab 0.3.0 (e94614da), felucca-bsp
 (fdd709fd) e dalle primitive Bulk-Only di PHREAK (a5b32b3c).
 Le licenze accompagnano i sorgenti. Per ricompilare usa le dipendenze
 indicate nel README del progetto e, in Sorgenti, esegui
-  ./build.sh --release 1.9.1-usb
-  ./build.sh --bt --release 1.9.1-usb
-  APP_VER="1.9.1 USB" sh web/build_wasm.sh
-  python3 web/make_page.py 1.9.1-usb FM-1_959 FM-1_969
+  ./build.sh --release 1.9.2-usb
+  ./build.sh --bt --release 1.9.2-usb
+  APP_VER="1.9.2 USB" sh web/build_wasm.sh
+  python3 web/make_page.py 1.9.2-usb FM-1_959 FM-1_969

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* WAV PCM/float files are read in slices. Browser codecs handle compressed inputs. */
 const UsbSamples = (() => {
-  const validRates = [11025, 22050, 44100, 48000];
+  const validRates = [11025, 22050, 44100, 48000, 96000];
   const view = async (blob, start, end) => new DataView(await blob.slice(start, end).arrayBuffer());
   const tag = (v, i) => String.fromCharCode(...new Uint8Array(v.buffer, v.byteOffset + i, 4));
   async function inspect(file) {
@@ -64,7 +64,7 @@ const UsbSamples = (() => {
   }
   async function convert(file,profile,write,progress=()=>{}) {
     const f=await inspect(file);
-    const compatible=f && f.type===1 && [16,24].includes(f.bits) && f.channels<=2 && validRates.includes(f.rate);
+    const compatible=f && f.type===1 && [8,16,24].includes(f.bits) && f.channels<=2 && validRates.includes(f.rate);
     if (profile==='auto' && compatible) {
       for (let i=0;i<file.size;i+=1048576) {
         await write(file.slice(i,i+1048576)); progress(Math.min(1,(i+1048576)/file.size));

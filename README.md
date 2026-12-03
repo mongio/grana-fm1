@@ -1,10 +1,10 @@
-## Grana 1.9.1 USB · branch di prova per FM‑1
+## Grana 1.9.2 USB · branch di prova per FM‑1
 
 Questa versione aggiunge la pagina **HOME → SORGENTE**. Puoi scegliere il microfono USB, l’audio dal telefono o un WAV su SD o chiavetta prima di assegnarlo a uno dei quattro strati.
 
-[Scarica il pacchetto completo](https://raw.githubusercontent.com/mongio/grana-fm1/test/usb-sorgente/prova-usb/GRANA_FM1_1_9_1_USB_TEST.zip) · [Guida alla prova](prova-usb/LEGGIMI.txt) · [Firmware standard e Bluetooth](prova-usb/Firmware)
+[Scarica il pacchetto completo](https://raw.githubusercontent.com/mongio/grana-fm1/test/usb-sorgente/prova-usb/GRANA_FM1_1_9_2_USB_TEST.zip) · [Guida alla prova](prova-usb/LEGGIMI.txt) · [Firmware standard e Bluetooth](prova-usb/Firmware)
 
-Estrai lo ZIP e apri `grana-editor.html` sul computer. Per provare lo streaming, copia `PROVA12.WAV` sul supporto FAT16 o FAT32. I pacchetti sono stati avviati in emulazione. Il collaudo USB con FM‑1, Zoom H2n e Samsung A53 fisici è ancora da effettuare.
+Estrai lo ZIP e apri `grana-editor.html` sul computer. Per provare lo streaming, copia `ZOOM96.WAV` (96 kHz stereo a 24 bit) e `PCM8.WAV` (mono a 8 bit) sul supporto FAT16 o FAT32. I pacchetti sono stati avviati in emulazione. La navigazione nelle cartelle della SD dello Zoom H2n è stata confermata sullo strumento con la 1.9.1. Resta da verificare lo streaming a 96 kHz con i preset più densi.
 
 # Mario Texture's GRANA
 

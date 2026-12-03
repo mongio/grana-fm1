@@ -23,11 +23,27 @@ static uint32_t fm1_ticks(void){return 0;}
 static int image_read(uint32_t,uint8_t *);
 #define US_TEST_READ image_read
 #include "../firmware/src/extusb/disk.h"
+static uint8_t blocks[4096];
+static uint8_t *wave_blocks(void) { return blocks; }
 #include "../firmware/src/extusb/files.h"
 static int16_t fifo[FILE_FIFO];
 static int16_t *file_fifo(void){return fifo;}
 static uint32_t test16, offset, sectors, fat_size, rootsec, datasec, file_size, rate, bits, channels;
 static unsigned reads;
+static int peak_test;
+static int fixture_sample(unsigned frame, unsigned channel)
+{
+    if (peak_test) {
+        const int levels[]={-32768, 0, 32767};
+        return levels[(frame/256)%3];
+    }
+    return 1024+(int)(frame/4096)+(int)channel*2048;
+}
+static int expected_sample(unsigned frame, unsigned channel)
+{
+    int sample=fixture_sample(frame,channel);
+    return bits==8 ? (sample & ~255) : sample;
+}
 static void le(uint8_t *d,unsigned n,uint32_t v){while(n--){*d++=v; v>>=8;}}
 static uint32_t chain(unsigned index){return 5+index*2;}
 static int image_read(uint32_t lba,uint8_t *b)
@@ -64,7 +80,8 @@ static int image_read(uint32_t lba,uint8_t *b)
             unsigned at=start+i;
             if(at<44){b[i]=h[at];continue;}
             unsigned frame=(at-44)/stride, byte=(at-44)%stride, ch=byte/(bits/8);
-            int32_t sample=1000+(int32_t)(frame/4096)+ch*2000;
+            int32_t sample=fixture_sample(frame,ch);
+            if (bits==8) { b[i]=(uint8_t)((sample+32768)/256); continue; }
             b[i]=(uint32_t)(sample*(bits==24?256:1))>>(8*(byte%(bits/8)));
         }
     }
@@ -82,19 +99,39 @@ static void check(unsigned small,unsigned hz,unsigned depth_bits,unsigned ch)
     assert(!open_wave(&entries[0],&playing)); phase=file_sum=file_r=file_w=0;
     for(unsigned i=0;i<120;++i){
         assert(!pump_file()); assert(file_w>file_r);
-        int v=fifo[file_r&(FILE_FIFO-1)]; assert(v>=1000+(ch-1)*1000 && v<1100+(ch-1)*1000);
+        int v=fifo[file_r&(FILE_FIFO-1)]; assert(v>=1024+(ch-1)*1024 && v<1124+(ch-1)*1024);
         file_r=file_w;
     }
     playing.pos=playing.begin+2000000*playing.stride;phase=file_sum=0;
     unsigned loops=0;
     while(file_w==file_r && loops++<5000) assert(!pump_file());
-    assert(file_w>file_r && fifo[file_r&(FILE_FIFO-1)]==1000+2000000/4096+(ch-1)*1000);
+    assert(file_w>file_r && fifo[file_r&(FILE_FIFO-1)]==expected_sample(2000000,0)+(ch-1)*1024);
+    if (hz==96000) {
+        peak_test=1; us_lba=~0u; phase=file_sum=file_r=file_w=0;
+        assert(!open_wave(&entries[0],&playing)); assert(!pump_file());
+        assert(file_w==768*22050u/96000);
+        for(unsigned j=0;j<3;++j) {
+            unsigned output=(j*256+64)*22050u/96000;
+            assert(fifo[output]==expected_sample(j*256+64,0));
+        }
+        peak_test=0;
+    }
     printf("FAT%u %u Hz %u-bit x%u, seek frame 2000000 OK\n",small?16:32,hz,depth_bits,ch);
 }
 int main(void)
 {
-    unsigned rates[]={11025,22050,44100,48000};
-    for(unsigned f=0;f<2;f++) for(unsigned i=0;i<4;i++)
-        for(unsigned bits=16;bits<=24;bits+=8) for(unsigned c=1;c<=2;c++) check(f,rates[i],bits,c);
+    unsigned rates[]={11025,22050,44100,48000,96000};
+    for(unsigned f=0;f<2;f++) for(unsigned i=0;i<sizeof rates/sizeof *rates;i++)
+        for(unsigned bits=8;bits<=24;bits+=8) for(unsigned c=1;c<=2;c++) check(f,rates[i],bits,c);
+    us_spc=8; cache_count=0;
+    /* Use the synthetic boot and FAT sectors as a range with known contents. */
+    us_data=offset;
+    Wave w={.cluster=2,.rate=96000,.end=9*512};
+    unsigned start_reads=reads;
+    const uint8_t *first=wave_sector(&w,0);
+    assert(first && first[12]==2 && reads==start_reads+8);
+    w.pos=512; assert(wave_sector(&w,1) && reads==start_reads+8);
+    w.cluster=3; w.pos=8*512;
+    assert(wave_sector(&w,0) && reads==start_reads+9);
     return 0;
 }

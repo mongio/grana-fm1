@@ -1930,7 +1930,7 @@ static int32_t lay_wstart(uint32_t L, uint32_t s, uint32_t cap)   /* a window of
 static uint32_t lay_tload;
 static void layers_sync(int force)
 {
-    uint32_t L, want[NL], need[NL], share[NL], cap, ln, off = 0, left = source_mode ? EXT_OFFSET : SMP_BYTES, rem = 0, done = 0, ch = 1, eq, dirty = 0;
+    uint32_t L, want[NL], need[NL], share[NL], cap, ln, off = 0, left = source_mode==SOURCE_FILE ? FILE_CACHE_OFFSET : source_mode ? EXT_OFFSET : SMP_BYTES, rem = 0, done = 0, ch = 1, eq, dirty = 0;
     int32_t ws[NL];
     for (L = 0; L < NL; L++) {
         want[L] = lay_want(L);
