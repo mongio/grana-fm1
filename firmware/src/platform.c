@@ -295,6 +295,7 @@ static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
 static volatile int32_t master_q12 = 2048;
 static void app_audio(int32_t *out, uint32_t n);
 static void app_main(void);
+static volatile uint32_t audio_peak_ticks;
 
 void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) */
 {
@@ -303,6 +304,7 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
     p = fm1_audio_pending();
     fm1_audio_ack_aux(p);
     if (p & FM1_AUDIO_HALF) {
+        uint32_t started=fm1_ticks();
         int32_t *o = &abuf[fm1_audio_free_half() * HALF_WORDS];
         uint32_t i, b;
         for (i = 0; i < HALF_WORDS; i++)
@@ -318,6 +320,8 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         for (i = 0; i < HALF_WORDS; i++)
             o[i] >>= 1;
         fm1_audio_ack_half();
+        uint32_t ticks=fm1_ticks()-started;
+        if (ticks>audio_peak_ticks) audio_peak_ticks=ticks;
     }
     in_audio = 0;
 }

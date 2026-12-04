@@ -66,9 +66,10 @@ static int us_bulk_out(const uint8_t *p, uint32_t n)
 static int us_bulk_in(uint8_t *d, uint32_t n)
 {
     uint32_t got = 0, k;
+    /* The timer leaves all bulk endpoints to the foreground in disk mode. */
+    sie_wr(S_INDEX, US_EIN);
+    sie_wr(US_RXTYPE, 0x20u | us_bin);
     while (got < n) {
-        sie_wr(S_INDEX, US_EIN);
-        sie_wr(US_RXTYPE, 0x20u | us_bin);
         sie_wr(S_RXCSR1, 0x20);                            /* ReqPkt */
         if (us_poll(S_RXCSR1, 1, 0, 0x44u)) {              /* RxStall, Error */
             uh_ctl(disk_addr, 0x02u, 1, 0, us_bin | 0x80u, 0, 0, disk_mps);     /* CLEAR_FEATURE ENDPOINT_HALT */

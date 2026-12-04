@@ -1,10 +1,10 @@
-## Grana 1.9.2 USB · branch di prova per FM‑1
+## Grana 1.9.3 USB · firmware di prova per FM‑1
 
-Questa versione aggiunge la pagina **HOME → SORGENTE**. Puoi scegliere il microfono USB, l’audio dal telefono o un WAV su SD o chiavetta prima di assegnarlo a uno dei quattro strati.
+La pagina **SORGENTE** offre due modi di suonare un WAV dallo Zoom H2n o da una chiavetta. In **CAMP SD** puoi ripetere una sezione in RAM oppure percorrere la registrazione al ritmo di SCAN. In **FLUSSO SD** il WAV alimenta la finestra live. FREEZE trattiene il materiale e permette di esplorarlo con POSIZIONE, AREA e SCAN anche con microfono o telefono.
 
-[Scarica il pacchetto completo](https://raw.githubusercontent.com/mongio/grana-fm1/test/usb-sorgente/prova-usb/GRANA_FM1_1_9_2_USB_TEST.zip) · [Guida alla prova](prova-usb/LEGGIMI.txt) · [Firmware standard e Bluetooth](prova-usb/Firmware)
+[Scarica il pacchetto completo](https://raw.githubusercontent.com/mongio/grana-fm1/test/usb-sorgente/prova-usb/GRANA_FM1_1_9_3_USB_TEST.zip) · [Guida alla prova](prova-usb/LEGGIMI.txt) · [Firmware standard e Bluetooth](prova-usb/Firmware)
 
-Estrai lo ZIP e apri `grana-editor.html` sul computer. Per provare lo streaming, copia `ZOOM96.WAV` (96 kHz stereo a 24 bit) e `PCM8.WAV` (mono a 8 bit) sul supporto FAT16 o FAT32. I pacchetti sono stati avviati in emulazione. La navigazione nelle cartelle della SD dello Zoom H2n è stata confermata sullo strumento con la 1.9.1. Resta da verificare lo streaming a 96 kHz con i preset più densi.
+Estrai lo ZIP e apri `grana-editor.html` in Chrome o Edge. Per un confronto sullo strumento usa lo stesso preset e lo stesso WAV nei due modi. La pagina SORGENTE mostra il picco di tempo audio e il tempo massimo di servizio della SD. In FLUSSO SD conta anche gli svuotamenti del buffer. La stabilità a 96 kHz sullo Zoom H2n va verificata sul dispositivo.
 
 # Mario Texture's GRANA
 

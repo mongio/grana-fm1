@@ -96,7 +96,7 @@ static void check(unsigned small,unsigned hz,unsigned depth_bits,unsigned ch)
     us_lba=~0u;depth=0;assert(!disk_volume());path[0]=us_root;
     assert(!disk_list(0)&&listed==1&&entries[0].folder);path[++depth]=entries[0].first;
     assert(!disk_list(0)&&listed==1&&!strcmp(entries[0].name,"TEST.WAV"));
-    assert(!open_wave(&entries[0],&playing)); phase=file_sum=file_r=file_w=0;
+    assert(!open_wave(&entries[0],&playing)); reset_wave_chain(); phase=file_sum=file_r=file_w=0;
     for(unsigned i=0;i<120;++i){
         assert(!pump_file()); assert(file_w>file_r);
         int v=fifo[file_r&(FILE_FIFO-1)]; assert(v>=1024+(ch-1)*1024 && v<1124+(ch-1)*1024);
@@ -106,6 +106,22 @@ static void check(unsigned small,unsigned hz,unsigned depth_bits,unsigned ch)
     unsigned loops=0;
     while(file_w==file_r && loops++<5000) assert(!pump_file());
     assert(file_w>file_r && fifo[file_r&(FILE_FIFO-1)]==expected_sample(2000000,0)+(ch-1)*1024);
+    int16_t page[16384];
+    for(unsigned section=0;section<3;++section) {
+        page_begin(section);
+        int n=0;
+        for(unsigned j=0;j<8000 && !n;++j) { n=page_fill(page); assert(n>=0); }
+        assert(n==16170 && page[n]==page[0]);
+        unsigned start=page_inputs()*section;
+        assert(page[0]==expected_sample(start,0)+(ch-1)*1024);
+    }
+    unsigned saved_end=playing.end;
+    playing.end=playing.begin+playing.stride;
+    page_begin(0);
+    int tail=0;
+    for(unsigned j=0;j<10 && !tail;++j) tail=page_fill(page);
+    assert(tail==64 && page[0]==expected_sample(0,0)+(ch-1)*1024 && page[64]==page[0]);
+    playing.end=saved_end;
     if (hz==96000) {
         peak_test=1; us_lba=~0u; phase=file_sum=file_r=file_w=0;
         assert(!open_wave(&entries[0],&playing)); assert(!pump_file());

@@ -1,4 +1,4 @@
-GRANA 1.9.2 USB · versione locale di prova per M‑VAVE FM‑1
+GRANA 1.9.3 USB · versione locale di prova per M‑VAVE FM‑1
 
 Installazione
 Estrai lo ZIP. Apri grana-editor.html in Chrome o Edge sul computer e usa
@@ -31,7 +31,7 @@ mono, 8 bit) sulla SD o sulla chiavetta. ZOOM96 suona prima a sinistra
 e poi a destra in preascolto stereo. In Grana entrambi i toni arrivano
 allo strato in mono. PROVA12.WAV è il riferimento della versione precedente. Per lo Zoom
 puoi lasciare la scheda inserita e passare da AUDIO I/F a SD CARD READER.
-Torna su SORGENTE e scegli FILE USB. Usa il tuo hub alimentato.
+Torna su SORGENTE e scegli CAMP SD o FLUSSO SD. Usa il tuo hub alimentato.
 Con SUPPORTO PRONTO premi SEL, ruota SELECT per scorrere e premi SEL
 per aprire la cartella o scegliere il WAV. HOME risale di un livello e
 dalla radice chiude il browser. Finché esplori, il file già scelto continua.
@@ -44,13 +44,49 @@ Gli altri tre strati restano disponibili per la banca. Per ascoltare soltanto
 l’esterno, parti da P1 con strato 1 e lascia gli altri strati spenti.
 ALGORITHM sceglie CLASSICO, STIRAMENTO, FORMANTI e RISONATORE.
 
-Il file viene letto a blocchi e riparte dall’inizio quando finisce.
-Sulla pagina SORGENTE, con il browser chiuso, gira SELECT per spostarti
-nel file. Anche POSIZIONE sullo strato esterno permette di cercare lungo
-il WAV. I motori lavorano sulla finestra in RAM. Con strato non assegnato
-e monitor a zero, il file resta preparato al principio. Per un ingresso
-diverso o un altro supporto usa di nuovo K1. Sorgente, assegnazione e
-percorso file sono scelte della sessione e si reimpostano all’accensione.
+CAMP SD · il WAV come campione
+Per la prima prova usa CLASSICO, STRATO 1, POSIZIONE a zero, AREA al
+massimo e SPRAY a zero. Aspetta CAMPIONE IN RAM e tieni una nota.
+Ogni sezione contiene fino a 0,733 secondi, convertiti una volta in mono
+a 22.050 Hz. SELECT a browser chiuso sceglie la sezione del WAV. Una volta
+preparata, la sezione in RIPETI suona interamente dalla RAM.
+
+K4 SEZIONI sceglie RIPETI o AVANZA. POSIZIONE sceglie il punto iniziale
+nella sezione, AREA l'ampiezza e SCAN sposta il punto di partenza dei
+nuovi grani. Con SCAN a zero, SPRAY a zero e direzione AVANTI puoi tenere
+fermo quel punto. I singoli grani continuano a suonare.
+In AVANZA, ogni giro di SCAN passa alla sezione seguente in AVANTI o
+alla precedente in INDIETRO. Dall'ultima si torna alla prima e viceversa.
+Il cambio è condiviso dalle voci che usano il file e segue la
+prima voce attiva con nota tenuta che può suonare lo strato esterno.
+La pagina in uso continua a suonare se la successiva è ancora in
+preparazione. In ALTERNATO e CASUALE si esplora la sezione corrente.
+Con FREEZE attivo la sezione resta ferma anche in AVANZA e SCAN continua.
+In STIRAMENTO il movimento dipende da VELOCITA'. In FORMANTI scegli
+manualmente il punto con POSIZIONE o modula il parametro con un LFO.
+
+FLUSSO SD · il WAV come ingresso live
+Il WAV scorre alla propria velocità, e alla fine ricomincia. K4 MONITOR
+permette il confronto fra audio diretto e grani. SELECT a browser chiuso
+cerca nel file a passi dell'1%. A strato assegnato, anche POSIZIONE cerca
+nel WAV durante il flusso. Con FREEZE attivo, POSIZIONE e SCAN esplorano
+solo la finestra trattenuta (circa 0,74 s). Per FREEZE premi LFO fino a
+SPECIALI e usa K2. In MIC USB e TEL/PC funziona anche SEL su SORGENTE.
+In FLUSSO SD, con strato non assegnato e monitor a zero, il lettore prepara
+il buffer. A fine dati disponibili attende il riempimento e conserva
+l'ultima finestra valida per i grani. Il monitor diretto può interrompersi.
+
+Confronto sullo Zoom
+Usa lo stesso hub, WAV, strato, motore e preset nei due modi. Inizia con
+CAMP SD / RIPETI, poi prova AVANZA e FLUSSO SD. SORGENTE mostra AUDIO,
+il tempo massimo osservato nell'interrupt di uscita in percentuale del
+tempo disponibile per blocco (5,8 ms), e SD, il tempo massimo di un giro
+di servizio del file in millisecondi, comprese le attese. In FLUSSO SD
+VUOTI conta quante volte il buffer si è esaurito dopo l'avvio. I picchi
+si azzerano al cambio sorgente o alla scelta di un WAV. Un valore AUDIO
+vicino al 100% indica poco margine nel rendering. Se VUOTI aumenta e
+AUDIO resta basso, il flusso non viene rifornito in tempo. Questi ultimi
+due valori aiutano a riprodurre gli scatti con il tuo lettore e preset.
 
 Supporti e formati
 Lettura USB Mass Storage Bulk-Only, USB full-speed, settori da 512 byte,
@@ -73,13 +109,13 @@ oppure copia il WAV dalla cartella Download. La banca interna .grnb usa
 i comandi della sezione “Banca campioni” e si gestisce separatamente.
 
 Verifiche
-Entrambi i pacchetti .fwsc sono stati confrontati byte per byte con quelli
-ricostruiti dall’editor e avviati nell’emulatore del processore FM‑1.
-Prove software con audio sintetico nei quattro motori, monitor a zero,
-Freeze/ripresa, lettura e ricerca su volumi FAT16/FAT32 frammentati,
-tutti i formati PCM dichiarati ed esportazione WAV/MP3 in Chromium.
-La navigazione nelle cartelle dello Zoom è stata provata sulla 1.9.1.
-Per la 1.9.2 prova un WAV stereo a 96 kHz/24 bit con un preset denso.
+Confronto byte per byte dei due .fwsc con il generatore dell'editor.
+Test software su FAT16 e FAT32 frammentate con tutte le combinazioni
+mono/stereo, frequenza e risoluzione dichiarate, comprese le code brevi.
+Test di ripetizione dalla RAM senza richieste al disco, cambio sezione
+avanti e indietro, SCAN fermo, freeze e ripresa dopo buffer vuoto.
+Il comportamento dello specifico hub e del lettore Zoom richiede la prova
+sull'FM-1.
 
 Sorgenti e crediti
 La cartella Sorgenti è una copia di lavoro di Grana 1.9, base a2f72c6e.
@@ -87,7 +123,7 @@ Il trasporto USB deriva da Mario Mic Lab 0.3.0 (e94614da), felucca-bsp
 (fdd709fd) e dalle primitive Bulk-Only di PHREAK (a5b32b3c).
 Le licenze accompagnano i sorgenti. Per ricompilare usa le dipendenze
 indicate nel README del progetto e, in Sorgenti, esegui
-  ./build.sh --release 1.9.2-usb
-  ./build.sh --bt --release 1.9.2-usb
-  APP_VER="1.9.2 USB" sh web/build_wasm.sh
-  python3 web/make_page.py 1.9.2-usb FM-1_959 FM-1_969
+  ./build.sh --release 1.9.3-usb
+  ./build.sh --bt --release 1.9.3-usb
+  APP_VER="1.9.3 USB" sh web/build_wasm.sh
+  python3 web/make_page.py 1.9.3-usb FM-1_959 FM-1_969

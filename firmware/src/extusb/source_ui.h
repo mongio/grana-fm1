@@ -4,11 +4,15 @@ static unsigned adjusted(unsigned value, int delta, unsigned maximum)
     int next=(int)value+delta;
     return next<0 ? 0 : (unsigned)next>maximum ? maximum : (unsigned)next;
 }
+#if defined(GRANA_USB_HW) || defined(GRANA_TEST_DISK)
+#include "sample_pages.h"
+#endif
 #ifdef GRANA_USB_HW
 static const char *file_message;
+static unsigned storage_peak_ms;
 static void file_disconnect(void)
 {
-    playing=(Wave){0}; current_name[0]=0; browsing=0;
+    sample_clear(); playing=(Wave){0}; current_name[0]=0; browsing=0;
     recording=0; file_w=file_r=0; disk_online=0; uh.run=0; mic_info.stage=MIC_LOST; uh.fault=1;
     file_message="SUPPORTO SCOLLEGATO";
 }
@@ -23,10 +27,11 @@ static void source_change(unsigned next)
     if (next==source_mode) return;
     recording=0;
 #ifdef GRANA_USB_HW
+    sample_clear(); audio_peak_ticks=storage_peak_ms=0; stream_wait=1; stream_gaps=0;
     if (uh.on) { usb_host_switch(0); usb_host_task(fm1_ms); }
-    disk_mode=next==SOURCE_FILE;
+    disk_mode=next>=SOURCE_FILE;
     if (next==SOURCE_PHONE) uo.go=0;
-    usb_host_switch(next==SOURCE_MIC || next==SOURCE_FILE);
+    usb_host_switch(next==SOURCE_MIC || next>=SOURCE_FILE);
     playing=(Wave){0}; current_name[0]=0; file_message=0; us_err=0;
     file_w=file_r=phase=0; file_sum=0;
 #endif
@@ -43,25 +48,33 @@ static void source_task(void)
 {
 #ifdef GRANA_USB_HW
     static unsigned session,last_ping;
-    if (source_mode!=SOURCE_FILE || !disk_online) return;
+    if (source_mode<SOURCE_FILE || !disk_online) return;
     if (session!=disk_session) {
-        session=disk_session;
+        sample_clear(); session=disk_session;
         path[0]=us_root; depth=list_page=file_cursor=0; browsing=0;
         playing=(Wave){0}; current_name[0]=0; file_message=0;
     }
-    if (playing.stride && !eng.freeze && file_w-file_r<FILE_FIFO-1) {
+    unsigned start=fm1_ticks();
+    if (source_mode==SOURCE_FILE && playing.stride) {
+        if (sample_task()) file_disconnect();
+    } else if (playing.stride && !eng.freeze && file_w-file_r<FILE_FIFO-1) {
+        last_ping=fm1_ms;
         if (pump_file()) file_disconnect();
     } else if (fm1_ms-last_ping>=1000) {
         uint8_t ready[6]={0}; last_ping=fm1_ms;
         if (us_scsi(ready,6,0,0)) file_disconnect();
+        return;
     }
+    unsigned elapsed=(fm1_ticks()-start)/(1000u*FM1_TICKS_PER_US);
+    if (elapsed>storage_peak_ms) storage_peak_ms=elapsed;
 #endif
 }
 static void source_knob(unsigned k,int d)
 {
-    if (!k) source_change(adjusted(source_mode,d,3));
+    if (!k) source_change(adjusted(source_mode,d,SOURCE_FLOW));
     else if (k==1) { source_layer=adjusted(source_layer,d,NL); layers_sync(0); }
     else if (k==2) source_gain=adjusted(source_gain,d,200);
+    else if (source_mode==SOURCE_FILE) sample_auto=adjusted(sample_auto,d,1);
     else source_monitor=adjusted(source_monitor,d,100);
     dirty_cells=15;
 }
@@ -81,7 +94,7 @@ static int source_slot_knob(unsigned layer,int delta)
 static void source_select(int d)
 {
 #ifdef GRANA_USB_HW
-    if (source_mode!=SOURCE_FILE || !disk_online) return;
+    if (source_mode<SOURCE_FILE || !disk_online) return;
     if (browsing) {
         while (d>0) {
             if (file_cursor+1<listed && file_cursor<4) ++file_cursor;
@@ -95,11 +108,14 @@ static void source_select(int d)
             else break;
             ++d;
         }
-    } else if (playing.stride) {
+    } else if (playing.stride && source_mode==SOURCE_FILE) {
+        unsigned page=sample_explicit ? sample_request : sample_page;
+        sample_queue(adjusted(page,d,page_last()));
+    } else if (playing.stride && !eng.freeze) {
         unsigned frames=(playing.end-playing.begin)/playing.stride;
         unsigned pos=(playing.pos-playing.begin)/playing.stride;
         unsigned percent=adjusted((unsigned)(((uint64_t)pos*100)/frames),d,99);
-        seek_file(2*percent);
+        stream_wait=1; seek_file(2*percent);
     }
 #else
     (void)d;
@@ -112,7 +128,7 @@ static void source_buttons(uint32_t *down,uint32_t *up)
     if (*up & sel) {
         *up &= ~sel;
 #ifdef GRANA_USB_HW
-        if (source_mode==SOURCE_FILE && disk_online) {
+        if (source_mode>=SOURCE_FILE && disk_online) {
             file_message=0;
             if (!browsing) { browsing=1; file_cursor=0; file_page(0); }
             else if (file_cursor<listed) {
@@ -126,7 +142,10 @@ static void source_buttons(uint32_t *down,uint32_t *up)
                     else {
                         recording=0; playing=candidate; file_w=file_r=phase=0; file_sum=0;
                         memcpy(current_name,v->name,sizeof current_name);
-                        source_reset(); browsing=0; recording=1;
+                        stream_wait=1; stream_gaps=0; audio_peak_ticks=storage_peak_ms=0; reset_wave_chain();
+                        if (source_mode==SOURCE_FILE) { sample_clear(); sample_queue(0); }
+                        else source_reset();
+                        browsing=0; recording=1;
                     }
                 }
             }
@@ -150,29 +169,50 @@ static void source_cell(unsigned k)
     static const char *const labels[]={"TIPO","STRATO","INGRESSO","MONITOR"};
     char buf[12]; const char *value=buf;
     if (!k) value=source_names[source_mode];
+    else if (k==3 && source_mode==SOURCE_FILE) value=sample_auto?"AVANZA":"RIPETI";
     else if (k==1 && !source_layer) value="NESSUNO";
     else { fmt_u(buf,k==1?source_layer:k==2?source_gain:source_monitor); if (k>=2) { char *e=buf; while (*e) ++e; cat(e,"%"); } }
-    knob_cell(k,labels[k],value,-1,-1,0,0,C_WHITE);
+    knob_cell(k,k==3 && source_mode==SOURCE_FILE ? "SEZIONI" : labels[k],value,-1,-1,0,0,C_WHITE);
 }
 static void source_display(void)
 {
     const char *line[6]={"","","","","",""};
     unsigned mark=9;
 #ifdef GRANA_USB_HW
-    char position_text[36];
+    char position_text[36], status_text[36], peak_text[36];
+    if (source_mode && !browsing) {
+        char *end=cat(peak_text,"AUDIO ");
+        fmt_u(end,audio_peak_ticks/((HALF_FRAMES*10000u/441u)*FM1_TICKS_PER_US/100u));
+        while (*end) ++end; end=cat(end,"%");
+        if (source_mode>=SOURCE_FILE) {
+            end=cat(end,"  SD "); fmt_u(end,storage_peak_ms);
+            while (*end) ++end; cat(end," ms");
+        }
+        line[5]=peak_text;
+    }
 #endif
     line[0]=source_names[source_mode];
     line[1]=source_layer ? "STRATO ASSEGNATO" : "SCEGLI STRATO CON K2";
 #ifdef GRANA_USB_HW
-    if (source_mode==SOURCE_FILE) {
+    if (source_mode>=SOURCE_FILE) {
         line[0]=disk_online ? (current_name[0]?current_name:"SUPPORTO PRONTO") : (us_err?us_err:"ATTESA DISCO USB");
         line[2]="SEL: APRI CARTELLE";
         if (playing.stride) {
-            unsigned frame=(playing.pos-playing.begin)/playing.stride;
-            unsigned total=(playing.end-playing.begin)/playing.stride;
-            char *p=cat(position_text,"SELECT ");
-            fmt_u(p,frame/playing.rate); while (*p) ++p; p=cat(p," / ");
-            fmt_u(p,total/playing.rate); while (*p) ++p; cat(p," S"); line[3]=position_text;
+            if (source_mode==SOURCE_FILE) {
+                unsigned page=sample_explicit?sample_request:sample_page;
+                char *p=cat(position_text,"SEZ. ");
+                fmt_u(p,page+1); while (*p) ++p; p=cat(p," / "); fmt_u(p,page_last()+1);
+                line[4]=sample_explicit ? "CARICO SEZIONE" : par[P_FREEZE] ? "FREEZE + SCAN" : "CAMPIONE IN RAM";
+            } else {
+                char *p=cat(position_text,"SELECT ");
+                fmt_u(p,(playing.pos-playing.begin)/playing.stride/playing.rate);
+                while (*p) ++p; p=cat(p," / ");
+                fmt_u(p,(playing.end-playing.begin)/playing.stride/playing.rate);
+                while (*p) ++p; cat(p," S");
+                p=cat(status_text,par[P_FREEZE]?"FREEZE   VUOTI ":"FLUSSO   VUOTI ");
+                fmt_u(p,stream_gaps); line[4]=status_text;
+            }
+            line[3]=position_text;
         }
         if (browsing) {
             for (unsigned i=0;i<5;++i) line[i]=i<listed ? entries[i].name : "";

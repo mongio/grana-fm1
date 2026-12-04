@@ -323,7 +323,7 @@ typedef struct {
     uint32_t delay;                         /* frames to wait in this block */
     int32_t ds8;                            /* 1.8.1, GLISSANDO: the step's change a frame, Q20 */
     uint32_t gen;                           /* its layer's load */
-    uint16_t origin;
+    uint16_t origin, sample_frames;
     uint8_t on, lay;
 } grain_t;
 typedef struct {
@@ -337,7 +337,7 @@ typedef struct {
     volatile int8_t zone;                   /* 1.5, SPLIT: the only layer it plays, -1 all */
     uint8_t active;                         /* the ISR's */
     int32_t env;                            /* Q23 */
-    uint32_t head;                          /* the scan, a fraction of the area (2^32 = all) */
+    uint32_t external_head, head;                          /* the scan, a fraction of the area (2^32 = all) */
     int32_t timer;                          /* frames to the next grain */
     uint32_t age;
     grain_t g[NG];
@@ -346,7 +346,7 @@ typedef struct {
     int32_t rs_w, rs_lp, rs_ax, rs_ay;      /* RISONATORE: the string's write place, low-pass, all-pass */
 } voice_t;
 static voice_t voice[NV];
-static uint32_t ghead;                      /* the shared scan, for RETRIG off */
+static uint32_t external_ghead, ghead;                      /* the shared scan, for RETRIG off */
 static uint32_t rnd = 0x12345678u;
 static uint32_t xrand(void) { rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5; return rnd; }
 static uint32_t rnd_main = 0x9E3779B9u;      /* the main loop's own (the dice) */
@@ -390,6 +390,12 @@ static inline uint32_t scan_at(uint32_t h)  /* the head as the grains read it: A
     if (eng.dir == 2u) return h < 0x80000000u ? h << 1 : (~h) << 1;
     return h;
 }
+static unsigned history_origin(void)
+{
+    /* During capture leave a safety margin behind the writer. Once frozen,
+     * frame zero is the oldest retained frame and the scan follows time. */
+    return (eng.freeze ? history_w : history_w-1024u)&(HISTORY-1);
+}
 static uint32_t salto_acc;
 static void spawn(voice_t *v, uint32_t at)
 {
@@ -411,7 +417,7 @@ static void spawn(voice_t *v, uint32_t at)
     len = (int32_t)ly->len;
     if (len < 64) return;
     f = (v->pos_lock >= 0 ? (int32_t)((uint32_t)v->pos_lock * ly->full / 200u) : ly->pos0) +
-        (int32_t)(((uint64_t)(eng.dir == 3u ? xrand() : scan_at(v->head)) * (uint32_t)ly->area) >> 32);
+        (int32_t)(((uint64_t)(eng.dir == 3u ? xrand() : scan_at(ly->snd==EXT_SOUND ? v->external_head : v->head)) * (uint32_t)ly->area) >> 32);
     sp = ly->spray;
     if (sp > 0) f += (int32_t)(xrand() % (uint32_t)(2 * sp + 1)) - sp;
     f -= ly->wstart;                        /* into the window in RAM, around if it falls out */
@@ -420,7 +426,8 @@ static void spawn(voice_t *v, uint32_t at)
     g->pos = f << 12;
     g->lay = (uint8_t)L;
     g->gen = ly->gen;
-    g->origin = ly->snd == EXT_SOUND ? (uint16_t)((history_w-1024u)&(HISTORY-1)) : 0;
+    g->sample_frames = ly->snd==EXT_SOUND && source_mode==SOURCE_FILE ? (uint16_t)len : 0;
+    g->origin = g->sample_frames ? (uint16_t)(sample_bank*HISTORY) : ly->snd == EXT_SOUND ? (uint16_t)history_origin() : 0;
     p = eng.pitch_ct + v->base_ct + ly->ct;
     if (eng.mot == MO_FORMANTI) p = eng.fo_ct + ly->ct;    /* 1.8: read at the sound's own pace, the note is the grains' rate */
     if (eng.jit_ct > 0) p += (int32_t)(xrand() % (uint32_t)(2 * eng.jit_ct + 1)) - eng.jit_ct;
@@ -453,6 +460,10 @@ static void spawn(voice_t *v, uint32_t at)
         if (q < -32767) q = -32767;
         g->gl = (((32768 - q) >> 1) * ly->vol) >> 15;   /* and its volume */
         g->gr = (((32768 + q) >> 1) * ly->vol) >> 15;
+    }
+    if (g->sample_frames && source_gain!=100) {
+        g->gl=g->gl*(int32_t)source_gain/100;
+        g->gr=g->gr*(int32_t)source_gain/100;
     }
     g->wph = 0;
     g->winc = eng.winc;
@@ -1260,7 +1271,9 @@ static void granular_audio(int32_t *out, uint32_t n)
     const int16_t *win = WINDOWS + eng.win;
     if (n > HALF_FRAMES) n = HALF_FRAMES;
     for (k = 0; k < NL; k++) if (lay[k].len >= 64u) len = lay[k].len;
-    if (len < 64u) {                        /* nothing loaded: everything stops */
+    if (len < 64u) {
+        sample_used=0;
+        if (source_layer && source_mode==SOURCE_FILE) clock_block(n,HISTORY);
         for (v = 0; v < NV; v++) {
             for (k = 0; k < NG; k++) voice[v].g[k].on = 0;
             voice[v].active = 0;
@@ -1270,6 +1283,8 @@ static void granular_audio(int32_t *out, uint32_t n)
         for (k = 0; k < NV * NG; k++) vis_pos[k] = -1;
         return;
     }
+    unsigned used=0, master=0;
+    external_ghead += (uint32_t)eng.scan_ph * n;
     if (!eng.freeze) ghead += (uint32_t)eng.scan_ph * n;   /* the shared scan, around the area */
     vis_head[NV] = eng.dir == 3u ? -1 : (int32_t)(scan_at(ghead) >> 8);
     clock_block(n, len);
@@ -1280,6 +1295,7 @@ static void granular_audio(int32_t *out, uint32_t n)
         if (vo->restart) { vo->restart = 0; vo->active = 0; }   /* the arpeggiator's or the sequencer's next note */
         if (vo->gate && !vo->active) {      /* a new note: its first grain on the frame it falls on */
             vo->active = 1;
+            vo->external_head = (eng.retrig ? 0 : external_ghead) + salto_acc;
             vo->head = (eng.retrig ? 0 : ghead) + salto_acc;   /* SALTO: each new note a step further on */
             salto_acc += eng.salto;
             vo->timer = vo->start;
@@ -1310,6 +1326,13 @@ static void granular_audio(int32_t *out, uint32_t n)
         }
         vo->timer -= (int32_t)n;
         vo->vph += (uint32_t)eng.fo_vinc * n;
+        uint32_t old=vo->external_head;
+        vo->external_head += (uint32_t)eng.scan_ph*n;
+        if (!master && vo->gate && source_mode==SOURCE_FILE && source_layer &&
+            (vo->zone<0 || (unsigned)vo->zone+1==source_layer)) {
+            master=1;
+            if (!eng.freeze && eng.dir<2 && (eng.dir ? vo->external_head>old : vo->external_head<old)) ++sample_cross;
+        }
         if (!eng.freeze) vo->head += (uint32_t)eng.scan_ph * n;
         vis_head[v] = eng.dir == 3u ? -1 : (int32_t)(scan_at(vo->head) >> 8);
 
@@ -1323,7 +1346,8 @@ static void granular_audio(int32_t *out, uint32_t n)
             const int8_t *s8;
             if (g->on && (ly->len < 64u || g->gen != ly->gen)) g->on = 0;   /* its layer went or is loading */
             if (!g->on) { vis_pos[v * NG + k] = -1; continue; }
-            lenq = (int32_t)ly->len << 12;
+            if (g->sample_frames) used |= 1u<<(g->origin!=0);
+            lenq = (int32_t)(g->sample_frames ? g->sample_frames : ly->len) << 12;
             lofi = ly->lofi;
             s16 = (const int16_t *)((const uint8_t *)smp_mem + ly->off);
             s16 += g->origin;
@@ -1419,6 +1443,7 @@ static void granular_audio(int32_t *out, uint32_t n)
         if (i + 2u < 2u * n) { out[i + 2u] = l1 + yl; out[i + 3u] = r1 + yr; }
         fx_prevl = yl; fx_prevr = yr;
     }
+    sample_used=used;
     comp_block(out, n);
     for (i = 0; i < 2u * n; i += 2u) {
         int32_t l = out[i], r = out[i + 1u];
@@ -1930,7 +1955,7 @@ static int32_t lay_wstart(uint32_t L, uint32_t s, uint32_t cap)   /* a window of
 static uint32_t lay_tload;
 static void layers_sync(int force)
 {
-    uint32_t L, want[NL], need[NL], share[NL], cap, ln, off = 0, left = source_mode==SOURCE_FILE ? FILE_CACHE_OFFSET : source_mode ? EXT_OFFSET : SMP_BYTES, rem = 0, done = 0, ch = 1, eq, dirty = 0;
+    uint32_t L, want[NL], need[NL], share[NL], cap, ln, off = 0, left = source_mode>=SOURCE_FILE ? FILE_CACHE_OFFSET : source_mode ? EXT_OFFSET : SMP_BYTES, rem = 0, done = 0, ch = 1, eq, dirty = 0;
     int32_t ws[NL];
     for (L = 0; L < NL; L++) {
         want[L] = lay_want(L);
@@ -1952,7 +1977,7 @@ static void layers_sync(int force)
         if (want[L] == EXT_SOUND) {
             if (ly->snd != EXT_SOUND) { ly->len=0; ++ly->gen; }
             ly->snd=EXT_SOUND; ly->off=EXT_OFFSET; ly->lofi=ly->r11=0;
-            ly->wstart=0; ly->full=ly->len=HISTORY; ws[L]=0;
+            ly->wstart=0; ly->full=ly->len=source_mode==SOURCE_FILE ? sample_len : HISTORY; ws[L]=0;
             continue;
         }
         if (want[L] == NOSND) { ws[L] = 0; if (ly->snd != NOSND || ly->len) { ly->len = 0; ly->gen++; ly->snd = NOSND; ly->full = 0; } continue; }
@@ -1989,7 +2014,7 @@ static void layers_sync(int force)
             if (want[L] == NOSND || want[L]==EXT_SOUND) { for (x = 0; x < 240u; x++) peak[x] = 0; }
             else adpcm_run(want[L], 0, 0, 0, snd[want[L]].lofi);
         }
-    if (dirty) { ghead = 0; lay_tload = fm1_ms; }
+    if (dirty) { external_ghead=ghead = 0; lay_tload = fm1_ms; }
     engine_update();
 }
 static uint32_t layers_active(void) { uint32_t L, c = 0; for (L = 1; L < NL; L++) if (lay_want(L) != NOSND) c++; return c; }
@@ -3092,10 +3117,11 @@ static void draw_lane(uint32_t L, int32_t y0, int32_t lh, uint32_t one)
                                        LANE_COLS(240, 120, 220)};   /* grains, wave in the area, outside, halo, area, halo shade */
     const layer_t *ly = &lay[L];
     const uint8_t *pk = peaks[L];
-    if (ly->snd==EXT_SOUND) {
-        const int16_t *ring=history()+((history_w-1024u)&(HISTORY-1));
+    if (ly->snd==EXT_SOUND && ly->len) {
+        unsigned length=ly->len;
+        const int16_t *ring=history()+(source_mode==SOURCE_FILE ? sample_bank*HISTORY : history_origin());
         for (unsigned col=0;col<240;++col) {
-            int32_t a=ring[col*HISTORY/240], b=ring[(col*HISTORY+HISTORY/2)/240];
+            int32_t a=ring[col*length/240], b=ring[(col*length+length/2)/240];
             if (a<0) a=-a;
             if (b<0) b=-b;
             peaks[L][col]=(uint8_t)((a>b?a:b)*255/32768);
@@ -3130,6 +3156,7 @@ static void draw_lane(uint32_t L, int32_t y0, int32_t lh, uint32_t one)
     }
     for (k = 0; k < NV + 1u; k++) {          /* the scans: where the next grains come from */
         int32_t h = vis_head[k];
+        if (ly->snd==EXT_SOUND && h>=0) h=(int32_t)(scan_at(k==NV ? external_ghead : voice[k].external_head)>>8);
         if (h < 0) continue;
         if (k == NV && !quiet()) continue;
         {   /* as spawn() reads: inside the window when only part of the sound is in RAM */
@@ -3543,7 +3570,7 @@ static void param_change(uint32_t p, int32_t d)
     dirty_hdr = 1;
     if (p >= P_SND && p <= P_SND4) layers_sync(0);
 #ifdef GRANA_USB_HW
-    if (p==P_POS && source_mode==SOURCE_FILE && source_layer) seek_file((unsigned)v);
+    if (p==P_POS && source_mode==SOURCE_FLOW && source_layer && !eng.freeze) { stream_wait=1; seek_file((unsigned)v); }
 #endif
     if (p == P_POS || p == P_AREA || p == P_SPRAY || (p >= P_LS1 && p <= P_LA4)) t_posmove = fm1_ms;
     if (p == P_DADO && !v && dice_on) {     /* the dice off: back to the knobs' values */
@@ -4022,7 +4049,6 @@ static void app_step(void)
         if (intro) return;
     }
 
-    source_task();
     kb = (uint32_t)(53 + 12 * octave);      /* key 0 = F3 */
     keys = fm1_in.notes;
     down = keys & ~prev_keys;
@@ -4243,6 +4269,7 @@ static void app_step(void)
             if ((uint32_t)dd > ly->len / 8u) { layers_sync(0); break; }
         }
     }
+    source_task();
     if (par[P_DRONE] == 1u) drone_update();  /* ULTIMA follows the last note played */
 
     /* LEDs */
@@ -4299,7 +4326,12 @@ static void app_step(void)
                 dirty_cells &= ~(1u << k);
             }
         }
-    if (fm1_ms - t_wave >= 40u) { t_wave = fm1_ms; if (page==PG_SOURCE && !save_mode) source_display(); else draw_wave(); }
+    unsigned draw_interval=40;
+#ifdef GRANA_USB_HW
+    if ((source_mode==SOURCE_FLOW && playing.stride && !eng.freeze && file_w-file_r<FILE_FIFO/2) ||
+        (source_mode==SOURCE_FILE && sample_loading && !sample_ready)) draw_interval=120;
+#endif
+    if (fm1_ms - t_wave >= draw_interval) { t_wave = fm1_ms; if (page==PG_SOURCE && !save_mode) source_display(); else draw_wave(); }
 
     if (save_pending && quiet() && fm1_ms - t_save > 300u) {   /* the erase stops the sound: only when silent */
         presets_flush();

@@ -1,6 +1,33 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include <stdint.h>
 #include <assert.h>
+#include <string.h>
+/* An in-memory PCM payload for exercising the real page scheduler and synth.
+ * usb_disk.c independently exercises partition, FAT and WAV parsing. */
+#define GRANA_TEST_DISK 1
+#define RING_PUBLISH() ((void)0)
+static unsigned fat16, cluster_limit=65536, us_spc=8, root_sector, root_sectors;
+static uint8_t us_sec[512];
+static unsigned transfers;
+static unsigned us_le(const uint8_t *p,unsigned n) {
+    unsigned v=0;
+    while (n--) v=(v<<8)|p[n];
+    return v;
+}
+static unsigned disk_lba(unsigned cluster) { return (cluster-2)*us_spc; }
+static unsigned disk_next(unsigned cluster) { return cluster+1; }
+static int disk_read_sectors(unsigned lba,unsigned count,uint8_t *dst) {
+    ++transfers;
+    for (unsigned i=0;i<512*count;i+=2) {
+        unsigned frame=(lba*512+i)/2;
+        int16_t v=(int16_t)(1000*(1+frame/16170)+frame%61);
+        dst[i]=(uint8_t)v; dst[i+1]=(uint8_t)((unsigned)v>>8);
+    }
+    return 0;
+}
+static int us_read(unsigned lba) { return disk_read_sectors(lba,1,us_sec); }
+static unsigned irq_save(void) { return 0; }
+static void irq_restore(unsigned flags) { (void)flags; }
 static void input_pcm(int32_t *p,unsigned n)
 {
     static unsigned ph;
@@ -21,6 +48,62 @@ static void input_pcm(int32_t *p,unsigned n)
 #define main simulated_panel
 #include "../firmware/src/grana.c"
 #undef main
+static void render_block(void)
+{
+    int32_t out[512]={0};
+    app_audio(out,256);
+}
+static void check_file(void)
+{
+    par[P_MOTORE]=MO_CLASSICO; par[P_SCAN]=100; par[P_AREA]=200;
+    source_change(SOURCE_FILE); source_layer=1; layers_sync(0);
+    playing=(Wave){.first=2,.cluster=2,.size=4*16170*2,.end=4*16170*2,
+                   .rate=22050,.stride=2,.channels=1,.bits=16};
+    cache_count=0; reset_wave_chain(); sample_clear(); sample_queue(0);
+    for (unsigned i=0;i<100 && !sample_len;++i) assert(!sample_task());
+    assert(sample_len==16170 && lay[0].len==sample_len);
+    assert(history()[sample_bank*HISTORY]==1000);
+    unsigned reads=transfers;
+    note_on(60,110);
+    for (unsigned i=0;i<350;++i) { render_block(); assert(!sample_task()); }
+    assert(transfers==reads && sample_page==0);
+    sample_auto=1;
+    unsigned previous=0;
+    for (unsigned i=0;i<2000 && previous<3;++i) {
+        render_block(); assert(!sample_task());
+        if (sample_page!=previous) {
+            assert(sample_page==previous+1);
+            assert(history()[sample_bank*HISTORY]==(int)(1000*(1+sample_page)+(sample_page*16170)%61));
+            previous=sample_page;
+        }
+    }
+    assert(previous==3);
+    par[P_FREEZE]=1; engine_update(); unsigned phase0=voice[0].external_head;
+    reads=transfers;
+    for(unsigned i=0;i<300;++i) { render_block(); assert(!sample_task()); }
+    assert(sample_page==3 && transfers==reads && phase0!=voice[0].external_head);
+    par[P_DIR]=1; par[P_FREEZE]=0; engine_update();
+    for(unsigned i=0;i<1000 && sample_page==3;++i) { render_block(); assert(!sample_task()); }
+    assert(sample_page==2);
+    par[P_SCAN]=0; engine_update(); reads=transfers;
+    for(unsigned i=0;i<300;++i) { render_block(); assert(!sample_task()); }
+    assert(sample_page==2 && transfers==reads);
+    puts("Fixed RAM sample, automatic forward/back pages, stopped SCAN and frozen page OK");
+    source_change(SOURCE_FLOW); source_monitor=100;
+    file_r=file_w=0; history_w=0; stream_wait=1; stream_gaps=0;
+    for(unsigned i=0;i<FILE_FIFO/2;i++) file_fifo()[file_w++]=1234;
+    int32_t out[512]={0};
+    capture_source(out,256,0); assert(out[0]==1234 && history_w==128);
+    while(file_r<file_w) capture_source(out,256,0);
+    unsigned end=history_w; capture_source(out,256,0); capture_source(out,256,0);
+    assert(history_w==end && stream_gaps==1);
+    file_fifo()[file_w++&(FILE_FIFO-1)]=456;
+    capture_source(out,256,0); assert(history_w==end);
+    for(unsigned i=1;i<FILE_FIFO/2;i++) file_fifo()[file_w++&(FILE_FIFO-1)]=456;
+    capture_source(out,256,1); assert(history_w==end);
+    capture_source(out,256,0); assert(history()[end]==456 && history_w==end+128);
+    puts("Stream prefill, starvation without lost history, recovery and freeze OK");
+}
 int main(void)
 {
     app_setup(); intro_finish();
@@ -43,11 +126,15 @@ int main(void)
         assert(max>0); note_off(60);
         printf("engine %u live input, direct monitor 0, peak %d OK\n",m,max);
     }
-    par[P_FREEZE]=1;engine_update();unsigned position=history_w;
+    par[P_MOTORE]=MO_CLASSICO; par[P_SCAN]=100;
+    par[P_FREEZE]=1;engine_update(); note_on(60,110); render_block();
+    unsigned internal=ghead, external=external_ghead, position=history_w;
     int16_t saved[HISTORY];memcpy(saved,history(),sizeof saved);
     for(unsigned j=0;j<180;j++){int32_t out[512]={0}; app_audio(out,256);}
+    assert(ghead==internal && external!=external_ghead);
     assert(history_w==position && !memcmp(saved,history(),sizeof saved));
     par[P_FREEZE]=0;engine_update();int32_t out[512]={0};app_audio(out,256);assert(history_w!=position);
     source_knob(1,1);assert(lay[0].snd!=EXT_SOUND && lay[1].snd==EXT_SOUND);
     source_change(0);assert(lay[1].snd!=EXT_SOUND);puts("Freeze, live resume, routing and release OK");
+    check_file();
 }

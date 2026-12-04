@@ -65,7 +65,7 @@ static unsigned cache_lba, cache_count;
 static const uint8_t *wave_sector(Wave *w, unsigned sector)
 {
     unsigned lba=disk_lba(w->cluster)+sector;
-    if (w->rate!=96000 || !w->end)
+    if (!w->end)
         return us_read(lba) ? 0 : us_sec;
     if (lba-cache_lba>=cache_count) {
         unsigned count=us_spc-sector;
@@ -78,6 +78,26 @@ static const uint8_t *wave_sector(Wave *w, unsigned sector)
     }
     return wave_blocks()+512u*(lba-cache_lba);
 }
+/* Sparse FAT checkpoints keep backwards page changes from walking all the
+ * way from the beginning of a long recording. Only the active WAV uses them. */
+#ifndef POOL
+#define POOL
+#endif
+static uint32_t wave_fat[128] POOL;
+static unsigned fat_shift, fat_marks;
+static void reset_wave_chain(void)
+{
+    unsigned clusters=(playing.size-1u)/(512u*us_spc)+1u;
+    fat_shift=0;
+    while ((clusters>>fat_shift)>=128u) ++fat_shift;
+    wave_fat[0]=playing.first; fat_marks=1;
+}
+static void wave_link(Wave *w)
+{
+    w->cluster=disk_next(w->cluster); ++w->index;
+    if (w==&playing && fat_marks && w->index==(fat_marks<<fat_shift) && fat_marks<128 &&
+        w->cluster>=2 && w->cluster<cluster_limit) wave_fat[fat_marks++]=w->cluster;
+}
 static int span(Wave *w, uint8_t *dst, unsigned n)
 {
     if (w->pos>w->size || n>w->size-w->pos) return -1;
@@ -85,7 +105,7 @@ static int span(Wave *w, uint8_t *dst, unsigned n)
         uint32_t bytes=512u*us_spc, target=w->pos/bytes;
         if (target<w->index) { w->cluster=w->first; w->index=0; }
         while (w->index<target && w->cluster>=2 && w->cluster<cluster_limit) {
-            w->cluster=disk_next(w->cluster); ++w->index;
+            wave_link(w);
         }
         if (w->cluster<2 || w->cluster>=cluster_limit) return -1;
         const uint8_t *sector=wave_sector(w,(w->pos/512)%us_spc);
@@ -143,25 +163,29 @@ static void seek_file(unsigned position)
     playing.pos=playing.begin+frame*playing.stride;
     file_r=file_w; phase=0; file_sum=0;
 }
-static int pump_file(void)
+static int pump_until(unsigned end, unsigned loop)
 {
     uint8_t bytes[96*6];
     uint32_t w=file_w, space=FILE_FIFO-(w-file_r), budget=768;
     /* All supported rates share a 75 Hz divisor. The maximum integral of a
      * full-scale sample at 96 kHz is now 32768 * 1280, within signed 32 bits. */
     unsigned period=playing.rate/75u;
-    if (playing.pos>=playing.end) playing.pos=playing.begin;
+    if (playing.pos>=end) { if (!loop) return 0; playing.pos=playing.begin; }
     /* A seek across a long FAT chain yields back to the panel every 16 links. */
     unsigned target=playing.pos/(512u*us_spc);
-    if (target<playing.index) { playing.cluster=playing.first; playing.index=0; }
+    unsigned mark=target>>fat_shift;
+    if (fat_marks && mark>=fat_marks) mark=fat_marks-1;
+    if (fat_marks && (target<playing.index || (mark<<fat_shift)>playing.index)) {
+        playing.cluster=wave_fat[mark]; playing.index=mark<<fat_shift;
+    } else if (target<playing.index) { playing.cluster=playing.first; playing.index=0; }
     for (unsigned i=0;target>playing.index && i<16;++i) {
-        playing.cluster=disk_next(playing.cluster); ++playing.index;
+        wave_link(&playing);
         if (playing.cluster<2 || playing.cluster>=cluster_limit) return -1;
     }
     if (target!=playing.index) return 0;
     while (space>=2 && budget) {
-        if (playing.pos==playing.end) playing.pos=playing.begin;
-        unsigned n=(playing.end-playing.pos)/playing.stride;
+        if (playing.pos==end) { if (!loop) break; playing.pos=playing.begin; }
+        unsigned n=(end-playing.pos)/playing.stride;
         if (n>96) n=96;
         if (n>budget) n=budget;
         if (n>space/2) n=space/2;
@@ -174,6 +198,12 @@ static int pump_file(void)
             if (playing.channels==2) sample=(sample+wav_sample(p+width,width))/2;
             /* Integrate over an output frame. This averages adjacent high-rate frames
              * and keeps fractional timing across disk sectors and buffer boundaries. */
+            if (period==294) { file_fifo()[w++&(FILE_FIFO-1)]=(int16_t)sample; --space; continue; }
+            if (period==588) {
+                if (!phase) { file_sum=sample; phase=294; }
+                else { file_fifo()[w++&(FILE_FIFO-1)]=(int16_t)((file_sum+sample)/2); --space; phase=0; file_sum=0; }
+                continue;
+            }
             unsigned remaining=22050u/75u;
             while (remaining) {
                 unsigned units=period-phase;
@@ -189,4 +219,39 @@ static int pump_file(void)
     }
     RING_PUBLISH(); file_w=w;
     return 0;
+}
+
+static int pump_file(void) { return pump_until(playing.end,1); }
+
+/* 55/75 seconds: every supported PCM rate has whole input AND output frames
+ * at each page boundary. Keep one guard frame per bank for interpolation. */
+#define PAGE_TICKS 55u
+static unsigned page_inputs(void) { return playing.rate/75u*PAGE_TICKS; }
+static unsigned page_last(void)
+{
+    return ((playing.end-playing.begin)/playing.stride-1u)/page_inputs();
+}
+static unsigned page_end, page_filled, page_target;
+static void page_begin(unsigned page)
+{
+    unsigned frames=(playing.end-playing.begin)/playing.stride;
+    unsigned first=page*page_inputs(), count=frames-first;
+    if (count>page_inputs()) count=page_inputs();
+    playing.pos=playing.begin+first*playing.stride;
+    page_end=playing.pos+count*playing.stride;
+    page_target=page; page_filled=0;
+    phase=0; file_sum=0; file_r=file_w;
+}
+/* Returns the playable length only after conversion is complete. */
+static int page_fill(int16_t *dst)
+{
+    if (pump_until(page_end,0)) return -1;
+    while (file_r!=file_w) dst[page_filled++]=file_fifo()[file_r++&(FILE_FIFO-1)];
+    if (playing.pos<page_end) return 0;
+    if (!page_filled && phase) dst[page_filled++]=(int16_t)(playing.rate==44100 ? file_sum : file_sum/(int32_t)phase);
+    if (!page_filled) return -1;
+    unsigned len=page_filled;
+    while (page_filled<64) { dst[page_filled]=dst[page_filled%len]; ++page_filled; }
+    dst[page_filled]=dst[0];
+    return (int)page_filled;
 }
