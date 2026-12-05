@@ -114,7 +114,7 @@ A few words: STRATI layers · QUANTITA' share of grains · INI/AREA start and ar
 MOTO motion · FORMA shape (envelope) · TASTIERA keyboard (SCALA scale, TONICA root) · SPECIALI specials · MOTORE engine (STIRAMENTO stretch, FORMANTI formants, RISONATORE resonator) ·
 GRANI grains · VOLUMI volumes · USCITA output (12/16 bit) · RICEVI receive.
 
-Other controls: HOME held = HOLD; SEL held = dice; ALGORITHM = engine (opens MOTORE); SELECT = sound of the first layer (in REC: the position); PRESETS = the 64 presets;
+Other controls: HOME held = HOLD; SEL held = dice; ALGORITHM = engine (opens MOTORE); SELECT = with a WAV from the SD on a layer: the next or previous WAV of its folder (on the SEL pages: its sections); with a live source in FREEZE: the scan inside the frozen window (in REC: the position); PRESETS = the 64 presets;
 SAVE = save (the knobs write the name); PLAY/REC = sequencer; OCT−/OCT+ = octave.
 
 At the top: the preset's name on the left, its number and the engine in the middle, the battery on the right (green,

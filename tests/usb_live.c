@@ -133,8 +133,32 @@ int main(void)
     for(unsigned j=0;j<180;j++){int32_t out[512]={0}; app_audio(out,256);}
     assert(ghead==internal && external!=external_ghead);
     assert(history_w==position && !memcmp(saved,history(),sizeof saved));
+    {   /* 1.9.4: SELECT on another page moves the frozen live scan, 1% a step */
+        unsigned snd=par[P_SND]; page=PG_STR;
+        uint32_t g=external_ghead, h=voice[0].external_head;
+        select_turn(5);
+        assert(external_ghead-g==5u*42949673u && voice[0].external_head-h==5u*42949673u);
+        assert(!memcmp(lmsg,"SCAN FREEZE",11) && par[P_SND]==snd);
+        select_turn(-5); assert(external_ghead==g && ext_ofs==0);
+        select_turn(10); note_off(60); par[P_RETRIG]=1; engine_update(); note_on(60,110); render_block();
+        { unsigned v, held=0; for (v=0;v<NV;++v) if (voice[v].gate) { held=1;
+            assert(voice[v].external_head-ext_ofs==(uint32_t)eng.scan_ph*256u); }   /* RETRIG: a new note from the hand's point */
+          assert(held); }
+        par[P_RETRIG]=0; engine_update(); select_turn(-10);
+        par[P_FREEZE]=0; engine_update(); g=external_ghead;
+        select_turn(3); assert(!strcmp(lmsg,"SELECT: SCAN IN FREEZE") && external_ghead==g);
+        unsigned layer=source_layer; source_layer=0;
+        select_turn(1); assert(!strcmp(lmsg,"NESSUNO STRATO ESTERNO"));
+        source_layer=layer; par[P_FREEZE]=1; engine_update();
+        note_off(60); for (unsigned j=0;j<2000;j++) render_block();
+        for (unsigned v=0;v<NV;++v) assert(!voice[v].active);
+        note_on(60,110);
+        puts("SELECT: frozen live scan by hand (also RETRIG), messages without freeze or layer OK");
+    }
     par[P_FREEZE]=0;engine_update();int32_t out[512]={0};app_audio(out,256);assert(history_w!=position);
     source_knob(1,1);assert(lay[0].snd!=EXT_SOUND && lay[1].snd==EXT_SOUND);
-    source_change(0);assert(lay[1].snd!=EXT_SOUND);puts("Freeze, live resume, routing and release OK");
+    source_change(0);assert(lay[1].snd!=EXT_SOUND);
+    select_turn(1); assert(!strcmp(lmsg,"NESSUNA SORGENTE ESTERNA"));
+    puts("Freeze, live resume, routing and release OK");
     check_file();
 }

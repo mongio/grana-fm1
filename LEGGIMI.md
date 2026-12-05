@@ -95,7 +95,7 @@ Ogni pulsante apre le sue pagine, premuto di nuovo passa alla successiva. KNOB 1
 | GLO | MIDI | CLOCK | RICEVI | LEARN | CANCELLA |
 | | BT (solo GRANA + Bluetooth) | BLUETOOTH | DISPOSITIVO | MODO | AVVIO |
 
-Altri comandi: HOME tenuto = HOLD; SEL tenuto = dado; ALGORITHM = motore (apre MOTORE); SELECT = campione del primo strato
+Altri comandi: HOME tenuto = HOLD; SEL tenuto = dado; ALGORITHM = motore (apre MOTORE); SELECT = con un WAV della SD su uno strato: il WAV seguente o precedente della sua cartella (nelle pagine SEL: le sue sezioni); con una sorgente live in FREEZE: lo scan dentro la finestra congelata
 (in REC: la posizione); PRESETS = i 64 preset;
 SAVE = salva (le manopole scrivono il nome); PLAY/REC = sequencer; OCT−/OCT+ = ottava.
 

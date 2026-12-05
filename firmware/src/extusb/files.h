@@ -4,13 +4,13 @@ typedef struct { char name[25]; uint32_t first, size; uint8_t folder; } FileEntr
 static FileEntry entries[6];
 static uint32_t path[12], depth, list_page, listed, file_cursor, browsing;
 static char current_name[25];
-static int disk_list(uint32_t page_no)
+/* Walk a directory: visit() sees every folder and WAV entry in order and
+ * returns nonzero to stop. 1 = stopped, 0 = end of the directory, -1 = error. */
+static int disk_walk(uint32_t c, int root, int (*visit)(const FileEntry *))
 {
-    uint32_t c=path[depth], seen=0, skip=page_no*5;
     char name[25]={0};
-    listed=0;
+    FileEntry v;
     for (uint32_t hops=0; hops<cluster_limit; ++hops) {
-        int root=fat16 && depth==0;
         if (!root && (c<2 || c>=cluster_limit)) break;
         uint32_t lba=root ? root_sector : disk_lba(c), sectors=root ? root_sectors : us_spc;
         for (unsigned s=0; s<sectors; ++s) {
@@ -28,20 +28,20 @@ static int disk_list(uint32_t page_no)
                     }
                     continue;
                 }
-                if (!(e[11]&14) && e[0]!='.' && name[0]!='.' && ((e[11]&16)||!memcmp(e+8,"WAV",3)) && seen++>=skip) {
-                    FileEntry *v=&entries[listed++];
-                    if (name[0]) memcpy(v->name,name,25);
+                if (!(e[11]&14) && e[0]!='.' && name[0]!='.' && ((e[11]&16)||!memcmp(e+8,"WAV",3))) {
+                    memset(&v,0,sizeof v);
+                    if (name[0]) memcpy(v.name,name,25);
                     else {
                         unsigned n=0;
-                        for (unsigned k=0;k<8 && e[k]!=' ';++k) v->name[n++]=e[k];
-                        if (e[8]!=' ') v->name[n++]='.';
-                        for (unsigned k=8;k<11 && e[k]!=' ';++k) v->name[n++]=e[k];
-                        v->name[n]=0;
+                        for (unsigned k=0;k<8 && e[k]!=' ';++k) v.name[n++]=e[k];
+                        if (e[8]!=' ') v.name[n++]='.';
+                        for (unsigned k=8;k<11 && e[k]!=' ';++k) v.name[n++]=e[k];
+                        v.name[n]=0;
                     }
-                    v->folder=(e[11]&16)!=0;
-                    v->first=(fat16 ? 0 : (us_le(e+20,2)&4095u)<<16) | us_le(e+26,2);
-                    v->size=us_le(e+28,4);
-                    if (listed==6) return 0;
+                    v.folder=(e[11]&16)!=0;
+                    v.first=(fat16 ? 0 : (us_le(e+20,2)&4095u)<<16) | us_le(e+26,2);
+                    v.size=us_le(e+28,4);
+                    if (visit(&v)) return 1;
                 }
                 name[0]=0;
             }
@@ -54,6 +54,40 @@ static int disk_list(uint32_t page_no)
         if (hops>=4095) return -1;
     }
     return 0;
+}
+static uint32_t walk_skip, walk_seen;
+static int list_visit(const FileEntry *v)
+{
+    if (walk_seen++<walk_skip) return 0;
+    entries[listed++]=*v;
+    return listed==6;
+}
+static int disk_list(uint32_t page_no)
+{
+    listed=0; walk_seen=0; walk_skip=page_no*5;
+    return disk_walk(path[depth],fat16 && depth==0,list_visit)<0 ? -1 : 0;
+}
+/* 1.9.4: the folder of the WAV in use, for SELECT's quick change. Only the
+ * WAV entries count (folders are skipped): index 0..wav_total-1. */
+static uint32_t play_dir, play_root, play_index, wav_total, walk_want, walk_first, walk_hit;
+static FileEntry walk_found;
+static int nth_visit(const FileEntry *v)
+{
+    if (v->folder) return 0;
+    if (!walk_hit && (walk_first ? v->first==walk_first : wav_total==walk_want)) {
+        walk_found=*v; walk_want=wav_total; walk_hit=1;
+    }
+    ++wav_total;
+    return 0;
+}
+/* Counts the folder's WAVs (wav_total) and finds one: the n-th, or with
+ * first != 0 the one starting at that cluster. Its index ends in walk_want.
+ * 0 = found, 1 = not there, -1 = disk error. */
+static int disk_nth_wav(uint32_t dir, uint32_t root, uint32_t n, uint32_t first)
+{
+    wav_total=walk_hit=0; walk_want=n; walk_first=first;
+    if (disk_walk(dir,(int)root,nth_visit)<0) return -1;
+    return walk_hit ? 0 : 1;
 }
 typedef struct { uint32_t first, cluster, index, size, pos, begin, end, rate, stride, channels, bits; } Wave;
 static Wave playing;
@@ -254,4 +288,24 @@ static int page_fill(int16_t *dst)
     while (page_filled<64) { dst[page_filled]=dst[page_filled%len]; ++page_filled; }
     dst[page_filled]=dst[0];
     return (int)page_filled;
+}
+
+/* 1.9.4: from WAV index base, d steps on (wrapping round the folder), then on
+ * in the same direction past the WAVs that can't be read. 0 = found (*idx,
+ * walk_found, *w), 1 = none readable or empty folder, -1 = disk error. */
+static int next_wave(uint32_t dir, uint32_t root, unsigned base, int d, unsigned *idx, Wave *w)
+{
+    int r=disk_nth_wav(dir,root,~0u,0);
+    if (r<0) return -1;
+    unsigned total=wav_total, step=d<0 ? total-1u : 1u;
+    if (!total) return 1;
+    unsigned i=base%total, moves=(unsigned)(d<0 ? -d : d)%total;
+    while (moves--) i=(i+step)%total;
+    for (unsigned tries=0; tries<total; ++tries) {
+        r=disk_nth_wav(dir,root,i,0);
+        if (r<0) return -1;
+        if (!r && !open_wave(&walk_found,w)) { *idx=i; wav_total=total; return 0; }
+        i=(i+step)%total;
+    }
+    return 1;
 }

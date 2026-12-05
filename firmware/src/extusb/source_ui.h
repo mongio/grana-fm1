@@ -10,9 +10,11 @@ static unsigned adjusted(unsigned value, int delta, unsigned maximum)
 #ifdef GRANA_USB_HW
 static const char *file_message;
 static unsigned storage_peak_ms;
+static unsigned pick_on, pick_ms, pick_index;
+static FileEntry pick_entry;
 static void file_disconnect(void)
 {
-    sample_clear(); playing=(Wave){0}; current_name[0]=0; browsing=0;
+    pick_on=0; sample_clear(); playing=(Wave){0}; current_name[0]=0; browsing=0;
     recording=0; file_w=file_r=0; disk_online=0; uh.run=0; mic_info.stage=MIC_LOST; uh.fault=1;
     file_message="SUPPORTO SCOLLEGATO";
 }
@@ -22,6 +24,90 @@ static void file_page(unsigned pg)
     if (disk_list(pg)) file_disconnect();
 }
 #endif
+#ifdef GRANA_USB_HW
+static void file_start(const FileEntry *v, const Wave *candidate)
+{
+    recording=0; playing=*candidate; file_w=file_r=phase=0; file_sum=0;
+    memcpy(current_name,v->name,sizeof current_name);
+    stream_wait=1; stream_gaps=0; audio_peak_ticks=storage_peak_ms=0; reset_wave_chain();
+    if (source_mode==SOURCE_FILE) { sample_clear(); sample_queue(0); }
+    else source_reset();
+    recording=1;
+}
+/* 1.9.4: SELECT on the other pages. The next (or previous) WAV of the folder
+ * shows at once in the strip; it starts when the knob rests (source_task). */
+static void file_pick(int d)
+{
+    char t[16], *e;
+    unsigned idx;
+    Wave candidate;
+    int r=next_wave(play_dir,play_root,pick_on ? pick_index : play_index,d,&idx,&candidate);
+    if (r<0) { file_disconnect(); learn_say("SUPPORTO SCOLLEGATO",0); return; }
+    if (r) { learn_say(wav_total ? "NESSUN WAV COMPATIBILE" : "CARTELLA VUOTA",0); return; }
+    pick_entry=walk_found; pick_index=idx; pick_on=1; pick_ms=fm1_ms;
+    e=cat(t,"FILE "); fmt_u(e,idx+1); while (*e) ++e;
+    *e++='/'; fmt_u(e,wav_total); while (*e) ++e; *e++=' '; *e=0;
+    learn_say(t,pick_entry.name);
+}
+static void file_pick_task(void)
+{
+    Wave candidate;
+    if (!pick_on || fm1_ms-pick_ms<300u) return;
+    pick_on=0;
+    if (open_wave(&pick_entry,&candidate)) { learn_say("WAV NON COMPATIBILE",0); return; }
+    if (par[P_FREEZE]) param_change(P_FREEZE,-1);     /* a new file: the freeze lets go */
+    play_index=pick_index;
+    file_start(&pick_entry,&candidate);
+    dirty_cells=15;
+}
+#endif
+/* 1.9.4: the live scan inside the frozen window, moved by hand (1% a step).
+ * New notes start from it too, also with RETRIG. */
+static void ext_nudge(int d)
+{
+    uint32_t s=(uint32_t)d*42949673u;
+#ifdef GRANA_USB_HW
+    uint32_t flags=irq_save();
+#endif
+    ext_ofs+=s; external_ghead+=s;
+    for (unsigned v=0; v<NV; ++v) voice[v].external_head+=s;
+#ifdef GRANA_USB_HW
+    irq_restore(flags);
+#endif
+}
+/* 1.9.4: the SELECT knob outside the SORGENTE page (REC and LEARN aside). */
+static void source_select(int d);
+static void select_turn(int d)
+{
+    char t[32], *e;
+    if (source_mode==SOURCE_OFF) { learn_say("NESSUNA SORGENTE ESTERNA",0); return; }
+    if (!source_layer) { learn_say("NESSUNO STRATO ESTERNO",0); return; }
+    unsigned sel_page=page==PG_MOTO || page==PG_MOTO2;
+    if (source_mode<SOURCE_FILE || (source_mode==SOURCE_FLOW && sel_page && eng.freeze)) {
+        if (!eng.freeze) { learn_say("SELECT: SCAN IN FREEZE",0); return; }
+        ext_nudge(d);
+        e=cat(t,"SCAN FREEZE "); fmt_u(e,(external_ghead>>24)*100u>>8); while (*e) ++e; cat(e,"%");
+        learn_say(t,0);
+        return;
+    }
+#ifdef GRANA_USB_HW
+    if (!disk_online) { learn_say("ATTESA DISCO USB",0); return; }
+    if (!playing.stride) { learn_say("SCEGLI UN WAV IN SORGENTE",0); return; }
+    if (!sel_page) { file_pick(d); return; }
+    source_select(d);                   /* SEL: the sections, as on the SORGENTE page */
+    if (source_mode==SOURCE_FILE) {
+        unsigned pg=sample_explicit ? sample_request : sample_page;
+        e=cat(t,"SEZIONE "); fmt_u(e,pg+1); while (*e) ++e; e=cat(e," / "); fmt_u(e,page_last()+1);
+    } else {
+        e=cat(t,"POSIZIONE "); fmt_u(e,(playing.pos-playing.begin)/playing.stride/playing.rate);
+        while (*e) ++e; e=cat(e," / "); fmt_u(e,(playing.end-playing.begin)/playing.stride/playing.rate);
+        while (*e) ++e; cat(e," S");
+    }
+    learn_say(t,0);
+#else
+    learn_say("NESSUNA SORGENTE ESTERNA",0);
+#endif
+}
 static void source_change(unsigned next)
 {
     if (next==source_mode) return;
@@ -32,7 +118,7 @@ static void source_change(unsigned next)
     disk_mode=next>=SOURCE_FILE;
     if (next==SOURCE_PHONE) uo.go=0;
     usb_host_switch(next==SOURCE_MIC || next>=SOURCE_FILE);
-    playing=(Wave){0}; current_name[0]=0; file_message=0; us_err=0;
+    playing=(Wave){0}; current_name[0]=0; file_message=0; us_err=0; pick_on=0;
     file_w=file_r=phase=0; file_sum=0;
 #endif
     browsing=0; source_meter=0;
@@ -52,8 +138,9 @@ static void source_task(void)
     if (session!=disk_session) {
         sample_clear(); session=disk_session;
         path[0]=us_root; depth=list_page=file_cursor=0; browsing=0;
-        playing=(Wave){0}; current_name[0]=0; file_message=0;
+        playing=(Wave){0}; current_name[0]=0; file_message=0; pick_on=0;
     }
+    file_pick_task();
     unsigned start=fm1_ticks();
     if (source_mode==SOURCE_FILE && playing.stride) {
         if (sample_task()) file_disconnect();
@@ -140,12 +227,15 @@ static void source_buttons(uint32_t *down,uint32_t *up)
                     Wave candidate;
                     if (open_wave(v,&candidate)) file_message="WAV NON COMPATIBILE";
                     else {
-                        recording=0; playing=candidate; file_w=file_r=phase=0; file_sum=0;
-                        memcpy(current_name,v->name,sizeof current_name);
-                        stream_wait=1; stream_gaps=0; audio_peak_ticks=storage_peak_ms=0; reset_wave_chain();
-                        if (source_mode==SOURCE_FILE) { sample_clear(); sample_queue(0); }
-                        else source_reset();
-                        browsing=0; recording=1;
+                        FileEntry chosen=*v;
+                        /* 1.9.4: SELECT's quick change goes on from this WAV's folder. */
+                        play_dir=path[depth]; play_root=fat16 && depth==0; play_index=0;
+                        int found=disk_nth_wav(play_dir,play_root,0,chosen.first);
+                        if (found<0) { file_disconnect(); return; }
+                        if (!found) play_index=walk_want;
+                        pick_on=0;
+                        file_start(&chosen,&candidate);
+                        browsing=0;
                     }
                 }
             }

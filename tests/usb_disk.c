@@ -29,7 +29,7 @@ static uint8_t *wave_blocks(void) { return blocks; }
 static int16_t fifo[FILE_FIFO];
 static int16_t *file_fifo(void){return fifo;}
 static uint32_t test16, offset, sectors, fat_size, rootsec, datasec, file_size, rate, bits, channels;
-static unsigned reads;
+static unsigned reads, more_files;
 static int peak_test;
 static int fixture_sample(unsigned frame, unsigned channel)
 {
@@ -68,6 +68,12 @@ static int image_read(uint32_t lba,uint8_t *b)
         memcpy(b,"ZOOM       ",11); b[11]=16; le(b+26,2,3);
     } else if(lba==datasec+1) {
         memcpy(b,"TEST    WAV",11); le(b+26,2,5);le(b+28,4,file_size);
+        if (more_files) {       /* 1.9.4: a folder, a text, a WAV that isn't, another WAV */
+            memcpy(b+32,"SUB        ",11); b[32+11]=16; le(b+32+26,2,3);
+            memcpy(b+64,"NOTE    TXT",11); le(b+64+26,2,5); le(b+64+28,4,file_size);
+            memcpy(b+96,"BAD     WAV",11); le(b+96+26,2,3); le(b+96+28,4,512);
+            memcpy(b+128,"TEST2   WAV",11); le(b+128+26,2,5); le(b+128+28,4,file_size);
+        }
     } else {
         unsigned c=lba-datasec+2;
         if(c<5 || !(c%2))return -1;
@@ -134,11 +140,30 @@ static void check(unsigned small,unsigned hz,unsigned depth_bits,unsigned ch)
     }
     printf("FAT%u %u Hz %u-bit x%u, seek frame 2000000 OK\n",small?16:32,hz,depth_bits,ch);
 }
+static void check_folder(void)
+{
+    /* 1.9.4: SELECT's quick change: WAVs only, the unreadable one skipped, round the folder. */
+    check(0,22050,16,1); more_files=1; us_lba=~0u;
+    uint32_t dir=path[depth]; unsigned idx=99; Wave w;
+    assert(!disk_list(0) && listed==4);                       /* the browser: TEST, SUB/, BAD, TEST2 */
+    assert(!disk_nth_wav(dir,0,0,5) && walk_want==0 && wav_total==3);
+    assert(disk_nth_wav(dir,0,0,77)==1);
+    assert(!disk_nth_wav(dir,0,2,0) && !strcmp(walk_found.name,"TEST2.WAV"));
+    assert(!next_wave(dir,0,0,1,&idx,&w) && idx==2 && !strcmp(walk_found.name,"TEST2.WAV"));   /* BAD skipped */
+    assert(!next_wave(dir,0,2,1,&idx,&w) && idx==0);          /* past the last: the first */
+    assert(!next_wave(dir,0,0,-1,&idx,&w) && idx==2);         /* before the first: the last */
+    assert(!next_wave(dir,0,2,-1,&idx,&w) && idx==0);         /* BAD skipped going back */
+    assert(!next_wave(dir,0,0,3,&idx,&w) && idx==0);          /* three steps: round */
+    assert(w.stride==2 && w.rate==22050);
+    more_files=0;
+    printf("Folder: 3 WAV, folder and text left out, unreadable WAV skipped, wrap both ways OK\n");
+}
 int main(void)
 {
     unsigned rates[]={11025,22050,44100,48000,96000};
     for(unsigned f=0;f<2;f++) for(unsigned i=0;i<sizeof rates/sizeof *rates;i++)
         for(unsigned bits=8;bits<=24;bits+=8) for(unsigned c=1;c<=2;c++) check(f,rates[i],bits,c);
+    check_folder();
     us_spc=8; cache_count=0;
     /* Use the synthetic boot and FAT sectors as a range with known contents. */
     us_data=offset;

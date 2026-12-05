@@ -346,7 +346,7 @@ typedef struct {
     int32_t rs_w, rs_lp, rs_ax, rs_ay;      /* RISONATORE: the string's write place, low-pass, all-pass */
 } voice_t;
 static voice_t voice[NV];
-static uint32_t external_ghead, ghead;                      /* the shared scan, for RETRIG off */
+static uint32_t external_ghead, ghead, ext_ofs;                 /* the shared scan, for RETRIG off; 1.9.4 ext_ofs: SELECT moves the frozen live scan */
 static uint32_t rnd = 0x12345678u;
 static uint32_t xrand(void) { rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5; return rnd; }
 static uint32_t rnd_main = 0x9E3779B9u;      /* the main loop's own (the dice) */
@@ -1295,7 +1295,7 @@ static void granular_audio(int32_t *out, uint32_t n)
         if (vo->restart) { vo->restart = 0; vo->active = 0; }   /* the arpeggiator's or the sequencer's next note */
         if (vo->gate && !vo->active) {      /* a new note: its first grain on the frame it falls on */
             vo->active = 1;
-            vo->external_head = (eng.retrig ? 0 : external_ghead) + salto_acc;
+            vo->external_head = (eng.retrig ? ext_ofs : external_ghead) + salto_acc;
             vo->head = (eng.retrig ? 0 : ghead) + salto_acc;   /* SALTO: each new note a step further on */
             salto_acc += eng.salto;
             vo->timer = vo->start;
@@ -2014,7 +2014,7 @@ static void layers_sync(int force)
             if (want[L] == NOSND || want[L]==EXT_SOUND) { for (x = 0; x < 240u; x++) peak[x] = 0; }
             else adpcm_run(want[L], 0, 0, 0, snd[want[L]].lofi);
         }
-    if (dirty) { external_ghead=ghead = 0; lay_tload = fm1_ms; }
+    if (dirty) { external_ghead=ghead=ext_ofs = 0; lay_tload = fm1_ms; }
     engine_update();
 }
 static uint32_t layers_active(void) { uint32_t L, c = 0; for (L = 1; L < NL; L++) if (lay_want(L) != NOSND) c++; return c; }
@@ -4186,14 +4186,7 @@ static void app_step(void)
             param_change(P_POS, accel(d, 200));
             if (page == PG_MOTO) dirty_cells |= 1u;
         } else if (learn_on) { learn_par = P_SND; t_learn = fm1_ms; learn_try(); }
-        else {                              /* 1.8: the sound (ALGORITHM's before), named in the strip */
-            char t[24], *e;
-            param_change(P_SND, d);
-            e = cat(t, "CAMPIONE ");
-            fmt_u(e, par[P_SND] + 1u); while (*e) e++; *e++ = ' '; *e = 0;
-            learn_say(t, snd_name(par[P_SND]));
-            if (page == PG_STR) dirty_cells |= 1u;
-        }
+        else select_turn(d);                /* 1.9.4: the external source's files, sections or frozen scan */
     }
     if ((d = fm1_enc_take(ENC_ALGORITHM)) != 0) {   /* 1.8: the engine, and its page */
         if (learn_on) { learn_par = P_MOTORE; t_learn = fm1_ms; learn_try(); }

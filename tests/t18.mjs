@@ -48,10 +48,10 @@ check('ALGORITHM fino in fondo: RISONATORE, non oltre', par(P_MOTORE) === 3);
 e.enc(ENC.ALGORITHM, -3); run(100);
 check('ALGORITHM indietro: CLASSICO', par(P_MOTORE) === 0);
 
-// SELECT: the sound (no longer the pages)
+// SELECT: 1.9.4 the external source only (no longer the sound, nor the pages)
 const pg0 = page(), s0 = par(P_SND);
 e.enc(ENC.SELECT, 1); run(100);
-check('SELECT +1: campione successivo', par(P_SND) === (s0 + 1) % 8, 'snd ' + par(P_SND));
+check('SELECT +1 senza sorgente esterna: campione invariato', par(P_SND) === s0, 'snd ' + par(P_SND));
 check('SELECT non cambia pagina', page() === pg0);
 e.enc(ENC.SELECT, -1); run(100);
 
