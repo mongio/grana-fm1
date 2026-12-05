@@ -339,6 +339,7 @@
         <dt>QUANTITA’ (HOME, quarta volta)</dt><dd>quanti grani prende ogni strato: a 100 tutti alla pari, a OFF lo strato tace (era LIVELLI sotto GLO)</dd>
         <dt>PITCH STRATI, INI/AREA 1-2, INI/AREA 3-4 (HOME di nuovo)</dt><dd>per ogni strato, in aggiunta ai comandi generali: intonazione (al cent fino a ±25 cent, poi a quarti di tono fino a ±24 semitoni; anche destinazione degli LFO); poi inizio e area raggruppati per strato: inizio spostato fino a ±50% del campione, area dal 0 al 200% di quella generale</dd>
         <dt>VOLUMI (GLO)</dt><dd>il volume vero di ogni strato, indipendente da quanti grani prende</dd>
+        <dt>FX STRATI (GLO, terza volta)</dt><dd>quanto di ogni strato passa dagli effetti: 100% come sempre; DIRETTO (0%) salta tutti gli effetti (filtro, VELVET/METALLO, crush, NASTRO, riverbero) e va dritto all’uscita, solo compressore e volume; in mezzo una parte e l’altra. CC 115–118</dd>
         <dt>PAN STRATI (GLO, seconda volta)</dt><dd>il posto di ogni strato tra sinistra e destra; STEREO (in MIX) sparpaglia i grani attorno a quel posto. Anche destinazione degli LFO</dd>
         <dt>NASTRO, NASTRO 2</dt><dd>un secondo di suono suonato in cinque modi. ECO: il delay ping-pong. RIPETI: ripete l’ultima fetta (probabilità, ripetizioni, ognuna più corta o più bassa; con RIP. A CASO su SI, dopo ogni ripetizione decide a caso se continuare, fino al numero impostato). INDIETRO: echi al contrario. NASTRO: eco a nastro con wow e flutter, le ripetizioni intonate da PASSO (±12 semitoni a giro). CONGELA: registra il prossimo TEMPO e lo tiene in loop sotto i grani (MIX a zero e su: ne prende uno nuovo). TEMPO libero fino a 1 s o a tempo da 8/1 a 1/64; VARIAZIONE, TONO, PASSO nella seconda pagina</dd>
         <dt>MODULAZIONE</dt><dd>il primo knob è il tipo e il suo colore insieme. VELVET: dal chorus largo al chorus, al flanger, al phaser, e le vie di mezzo; velocità libera o a tempo, profondità. METALLO: ring modulator al centro, freq shift in su o in giù ai lati, e le miscele; frequenza da 0,1 Hz a 2 kHz, ritorno (la spirale). Mix</dd>
@@ -729,9 +730,9 @@ $('power').addEventListener('click', async () => {
 
 /* ================================================================== the presets */
 /* the simulator's store: [4 B header][2048 settings][16 KiB user area: 64 records of 256 B]. A record, as grana.c's
- * prec_t: magic A7, version, number of parameters, used, name[12], p[96], seq notes[64], seq places[64], FNV-1a sum */
-const PREC = 256, NPRE = 64, USER_OFF = 4 + 2048, P_SND = 40, NPARS = 104, PREC_VER = 10, NAME_OK = /[^A-Z0-9 '\-]/g;
-const SUM_AT = 248, SEQ_N = 120, SEQ_P = 184;   /* as grana.c's prec_t: 104 places for the parameters (1.6) */
+ * prec_t: magic A7, version, number of parameters, used, name[12], p[108], seq notes[64], seq places[64], FNV-1a sum */
+const PREC = 256, NPRE = 64, USER_OFF = 4 + 2048, P_SND = 40, NPARS = 108, PREC_VER = 11, NAME_OK = /[^A-Z0-9 '\-]/g;
+const SUM_AT = 252, SEQ_N = 124, SEQ_P = 188;   /* as grana.c's prec_t: 108 places for the parameters (1.9.4) */
 let pstore = null, psel = 0, pclip = null, engineOn = false;
 const prec = (i) => pstore.subarray(USER_OFF + i * PREC, USER_OFF + (i + 1) * PREC);
 function fnv(r, n = SUM_AT) { let h = 0x811c9dc5; for (let k = 0; k < n; k++) h = Math.imul(h ^ r[k], 16777619) >>> 0; return h; }

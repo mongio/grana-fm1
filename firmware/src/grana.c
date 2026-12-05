@@ -113,9 +113,10 @@ enum { P_POS, P_AREA, P_SCAN, P_DIR,                     /* MOTO (SEL) */
        P_SCALA, P_TONICA, P_BIT12, P_MOTORE,            /* 1.6: the keyboard's scale and its tonic (TASTIERA), the 12-bit output (MIX);
                                                          * 1.8: the engine (ALGORITHM; was a free place) */
        P_M1, P_M2, P_M3, P_M4,                          /* 1.8, MOTORE (EDIT again): the engine's own four */
+       P_FX1, P_FX2, P_FX3, P_FX4,                      /* 1.9.4, FX STRATI (GLO): each layer to the effects, 0 = DIRETTO */
        NP };
 #define NP5 80u                                         /* the parameters of 1.3's presets (PRESET0 is written in them) */
-#define NPAGE 26u
+#define NPAGE 27u
 #define NPAR (NPAGE * 4u)
 static const uint8_t PMAX[NP] = {200, 200, 200, 3,  63, 63, 100, 48,  3, 100, 63, 63,  100, 15, 1, 100,   /* 1.5: AREA, SCAN 200 */
                                  4, 77, 95, 100,  100, 100, 100, 100,  4, 4, 3, 100,  220, 50, 63, 4,
@@ -124,7 +125,7 @@ static const uint8_t PMAX[NP] = {200, 200, 200, 3,  63, 63, 100, 48,  3, 100, 63
                                  240, 240, 240, 240,  200, 200, 200, 200,  200, 200, 200, 200,
                                  100, 100, 100, 1,  200, 200, 200, 200,
                                  100, 100, 100, 100,  1, 127, 127, 127,
-                                 14, 11, 1, 3,  100, 100, 100, 100};
+                                 14, 11, 1, 3,  100, 100, 100, 100,  100, 100, 100, 100};
 static const char *const PNAME[NPAR] = {"POSIZIONE", "AREA", "SCAN", "DIREZIONE",
                                         "DIMENSIONE", "DENSITA'", "SPRAY", "PITCH",
                                         "FINESTRA", "REVERSE", "ATTACCO", "RILASCIO",
@@ -150,7 +151,8 @@ static const char *const PNAME[NPAR] = {"POSIZIONE", "AREA", "SCAN", "DIREZIONE"
                                         "VOLUME 1", "VOLUME 2", "VOLUME 3", "VOLUME 4",
                                         "DISPOSIZIONE", "SPLIT 1", "SPLIT 2", "SPLIT 3",
                                         "SCALA", "TONICA", "USCITA", "MOTORE",
-                                        "MOTORE 1", "MOTORE 2", "MOTORE 3", "MOTORE 4"};
+                                        "MOTORE 1", "MOTORE 2", "MOTORE 3", "MOTORE 4",
+                                        "FX 1", "FX 2", "FX 3", "FX 4"};
 enum { MO_CLASSICO, MO_STIRA, MO_FORMANTI, MO_RISON, NMOT };   /* 1.8: the engines, on ALGORITHM */
 static const char *const MOT_NAME[NMOT] = {"CLASSICO", "STIRAMENTO", "FORMANTI", "RISONATORE"};
 static const char *const MOT_KNOB[NMOT][4] = {{"RITMO", "CAOS", "INTERVALLI", "GLISSANDO"},   /* 1.8.1 */ {"VELOCITA'", "SFOCATURA", "ARMONICI", "DERIVA"},
@@ -159,7 +161,7 @@ static const char *const MOT_KNOB[NMOT][4] = {{"RITMO", "CAOS", "INTERVALLI", "G
 static const char *const PAGE[NPAGE + 3u] = {"MOTO", "GRANI", "FORMA", "MIX", "NASTRO", "RIVERBERO", "ARP", "SEQ", "SPECIALI",
                                         "FILTRO", "STRATI", "QUANTITA'", "MOTO 2", "LFO 1", "LFO 2", "MODULAZIONE", "RIVERBERO 2",
                                         "PITCH STRATI", "INI/AREA 1-2", "INI/AREA 3-4", "NASTRO 2",
-                                        "PAN STRATI", "VOLUMI", "SPLIT", "TASTIERA", "MOTORE", "MIDI", "BT", "SORGENTE"};
+                                        "PAN STRATI", "VOLUMI", "SPLIT", "TASTIERA", "MOTORE", "FX STRATI", "MIDI", "BT", "SORGENTE"};
 enum { PG_MOTO = 0, PG_GRANI = 1, PG_FORMA = 2, PG_MIX = 3, PG_DLY = 4, PG_RIV = 5, PG_ARP = 6, PG_SEQ = 7, PG_SPEC = 8,
        PG_FILT = 9, PG_STR = 10, PG_LIV = 11, PG_MOTO2 = 12, PG_LFO1 = 13, PG_LFO2 = 14, PG_MOD = 15, PG_RIV2 = 16,
        PG_LPIT = 17, PG_LINI = 18, PG_LAREA = 19,   /* 1.3: the layers' own pitch, start, area (HOME again) */
@@ -167,19 +169,20 @@ enum { PG_MOTO = 0, PG_GRANI = 1, PG_FORMA = 2, PG_MIX = 3, PG_DLY = 4, PG_RIV =
        PG_VOL = 22, PG_SPLIT = 23,          /* 1.5: the layers' volumes (GLO), the keyboard split (HOME) */
        PG_TAST = 24,                        /* 1.6: RETRIG, TASTO, SCALA, TONICA (ENV again) */
        PG_MOT = 25,                         /* 1.8: the engine's own knobs (EDIT again) */
-       PG_MIDI = 26, PG_BT = 27, PG_SOURCE = 28 };          /* BLUETOOTH: GRANA + Bluetooth only (GRANA_BT) */
+       PG_FXS = 26,                         /* 1.9.4: each layer direct or through the effects (GLO) */
+       PG_MIDI = 27, PG_BT = 28, PG_SOURCE = 29 };          /* BLUETOOTH: GRANA + Bluetooth only (GRANA_BT) */
 #ifndef GRANA_BT
 #define GRANA_BT 0
 #endif                     /* MIDI (1.2): the clock and MIDI LEARN, settings rather than a preset's parameters */
 /* SELECT turns through these as the buttons sit on the panel: HOME, then FX SEL ENV LFO EDIT GLO left to right,
  * each button's pages in the order it opens them (ARP and SEQ only by their buttons) */
-static const uint8_t PG_ORDER[25] = {PG_STR, PG_SOURCE, PG_SPLIT, PG_LIV, PG_LPIT, PG_LINI, PG_LAREA,   /* HOME (1.5: SPLIT, QUANTITA') */
+static const uint8_t PG_ORDER[26] = {PG_STR, PG_SOURCE, PG_SPLIT, PG_LIV, PG_LPIT, PG_LINI, PG_LAREA,   /* HOME (1.5: SPLIT, QUANTITA') */
                                      PG_FILT, PG_MOD, PG_DLY, PG_NAS2, PG_RIV, PG_RIV2,   /* FX */
                                      PG_MOTO, PG_MOTO2,            /* SEL */
                                      PG_FORMA, PG_TAST,            /* ENV (1.6: TASTIERA) */
                                      PG_LFO1, PG_LFO2, PG_SPEC,    /* LFO */
                                      PG_GRANI, PG_MOT,             /* EDIT (1.8: MOTORE) */
-                                     PG_VOL, PG_LPAN, PG_MIX};     /* GLO (1.5: VOLUMI where LIVELLI was) */
+                                     PG_VOL, PG_LPAN, PG_FXS, PG_MIX};   /* GLO (1.5: VOLUMI where LIVELLI was; 1.9.4: FX STRATI) */
 /* 1.5: INIZIO and AREA by layer: the two pages show the start and the area of layers 1-2, then 3-4 (the parameters keep their
  * places, so presets, CCs and LEARN are unchanged). Every other page shows its own four */
 static uint32_t pp(uint32_t pg, uint32_t k)
@@ -287,6 +290,8 @@ static struct {
     volatile uint32_t crush_div, crush_mask;
     volatile int32_t gain;                  /* Q15: volume and overlap normalisation */
     volatile uint32_t retrig, freeze;       /* freeze: P_FREEZE */
+    volatile int32_t fxs[4];                 /* 1.9.4, FX STRATI: each layer's share through the effects, Q15 (32767 = all) */
+    volatile uint32_t fx_any;                /* some layer goes (partly) direct */
     volatile int32_t d_mix, d_time, d_fb, d_tone;   /* delay: Q15, Q8 samples at 22050, Q15, Q15 */
     volatile int32_t r_mix, r_dec, r_tone, r_mod;   /* reverb: Q15, Q15, Q15, Q8 samples */
     volatile int32_t m_type, m_depth, m_mix, m_fb;   /* MODULAZIONE: type, depth Q15, mix Q15, feedback Q15 */
@@ -1183,6 +1188,8 @@ static void comp_block(int32_t *out, uint32_t n)
 }
 
 static int32_t vbl[HALF_FRAMES], vbr[HALF_FRAMES];
+/* 1.9.4, FX STRATI: a voice's direct grains, and every voice's direct sound, around the effects to the output */
+static int32_t vdl[HALF_FRAMES], vdr[HALF_FRAMES], dbus[2u * HALF_FRAMES];
 
 /* 1.8, FORMANTI: the grains come at the note's rate (a period of the note each), each read at the sound's own pace:
  * the note is the pitch, the sound and its window the timbre (pitch-synchronous, the way formants are kept) */
@@ -1223,7 +1230,7 @@ static void rs_reset(uint32_t v)
     for (i = 0; i < RS_N; i++) rs_line[v][i] = 0;
     voice[v].rs_w = 0; voice[v].rs_lp = 0; voice[v].rs_ax = 0; voice[v].rs_ay = 0;
 }
-static void rs_block(voice_t *vo, uint32_t v, uint32_t n)
+static void rs_block(voice_t *vo, uint32_t v, uint32_t n, uint32_t fxa)
 {
     int16_t *L = rs_line[v];
     int32_t w = vo->rs_w, lp = vo->rs_lp, ax = vo->rs_ax, ay = vo->rs_ay, d8, comp;
@@ -1234,8 +1241,19 @@ static void rs_block(voice_t *vo, uint32_t v, uint32_t n)
     comp = ((32768 - dm) << 8) / dm + ((32768 - a) << 8) / (32768 + a);   /* the loop's own delay, Q8 */
     d8 -= comp;
     if (d8 < (2 << 8)) d8 = 2 << 8;
+    int32_t ds = 0;                         /* 1.9.4: the direct grains' share of the string (Q15), from their size in this block */
+    if (fxa) {
+        uint32_t ea = 0, da = 0;
+        for (i = 0; i < n; i++) {
+            ea += (uint32_t)(vbl[i] < 0 ? -vbl[i] : vbl[i]) + (uint32_t)(vbr[i] < 0 ? -vbr[i] : vbr[i]);
+            da += (uint32_t)(vdl[i] < 0 ? -vdl[i] : vdl[i]) + (uint32_t)(vdr[i] < 0 ? -vdr[i] : vdr[i]);
+        }
+        ea += da;
+        while (ea > 65535u) { ea >>= 1; da >>= 1; }
+        if (da) ds = (int32_t)(da * 32767u / ea);
+    }
     for (i = 0; i < n; i++) {
-        int32_t x = (int32_t)(((int64_t)(vbl[i] + vbr[i]) * gin) >> 16), r = w - (d8 >> 8), f = d8 & 255, s0, s1, y, o;
+        int32_t x = (int32_t)(((int64_t)(vbl[i] + vbr[i] + (fxa ? vdl[i] + vdr[i] : 0)) * gin) >> 16), r = w - (d8 >> 8), f = d8 & 255, s0, s1, y, o;
         s0 = L[r & (RS_N - 1)];
         s1 = L[(r - 1) & (RS_N - 1)];
         y = s0 + (((s1 - s0) * f) >> 8);
@@ -1247,6 +1265,12 @@ static void rs_block(voice_t *vo, uint32_t v, uint32_t n)
         L[w] = (int16_t)y;
         w = (w + 1) & (RS_N - 1);
         o = y;
+        if (ds) {                            /* the string's sound shared out as its pluckers were */
+            int32_t od = (o * ds) >> 15, oe = o - od;
+            vdl[i] = (int32_t)(((int64_t)vdl[i] * dry + (int64_t)od * mx) >> 15);
+            vdr[i] = (int32_t)(((int64_t)vdr[i] * dry + (int64_t)od * mx) >> 15);
+            o = oe;
+        } else if (fxa) { vdl[i] = (int32_t)(((int64_t)vdl[i] * dry) >> 15); vdr[i] = (int32_t)(((int64_t)vdr[i] * dry) >> 15); }
         vbl[i] = (int32_t)(((int64_t)vbl[i] * dry + (int64_t)o * mx) >> 15);
         vbr[i] = (int32_t)(((int64_t)vbr[i] * dry + (int64_t)o * mx) >> 15);
     }
@@ -1284,6 +1308,8 @@ static void granular_audio(int32_t *out, uint32_t n)
         return;
     }
     unsigned used=0, master=0;
+    uint32_t fxa = eng.fx_any;              /* 1.9.4: some layer goes direct (else the path is as it was) */
+    if (fxa) for (i = 0; i < 2u * n; i++) dbus[i] = 0;
     external_ghead += (uint32_t)eng.scan_ph * n;
     if (!eng.freeze) ghead += (uint32_t)eng.scan_ph * n;   /* the shared scan, around the area */
     vis_head[NV] = eng.dir == 3u ? -1 : (int32_t)(scan_at(ghead) >> 8);
@@ -1337,6 +1363,7 @@ static void granular_audio(int32_t *out, uint32_t n)
         vis_head[v] = eng.dir == 3u ? -1 : (int32_t)(scan_at(vo->head) >> 8);
 
         for (i = 0; i < n; i++) vbl[i] = vbr[i] = 0;
+        if (fxa) for (i = 0; i < n; i++) vdl[i] = vdr[i] = 0;
         for (k = 0; k < NG; k++) {
             grain_t *g = &vo->g[k];
             layer_t *ly = &lay[g->lay];
@@ -1353,6 +1380,29 @@ static void granular_audio(int32_t *out, uint32_t n)
             s16 += g->origin;
             s8 = (const int8_t *)s16;
             pos = g->pos; step = g->step; wph = g->wph; winc = g->winc; gl = g->gl; gr = g->gr;
+            if (fxa && eng.fxs[g->lay] < 32767) {   /* 1.9.4, FX STRATI: this layer split, through the effects and direct */
+                int32_t sd = eng.fxs[g->lay], el = (gl * sd) >> 15, er = (gr * sd) >> 15, dl = gl - el, dr = gr - er;
+                int32_t st8 = step << 8, ds8 = g->ds8;
+                for (i = g->delay; i < n; i++) {
+                    int32_t a, b, s, fr = pos & 4095, ix = pos >> 12;
+                    uint32_t prev = wph;
+                    if (lofi) { a = s8[ix] * 256; b = s8[ix + 1] * 256; }
+                    else { a = s16[ix]; b = s16[ix + 1]; }
+                    s = a + (((b - a) * fr) >> 12);
+                    s = (s * win[wph >> 22]) >> 15;
+                    vbl[i] += (s * el) >> 15;
+                    vbr[i] += (s * er) >> 15;
+                    vdl[i] += (s * dl) >> 15;
+                    vdr[i] += (s * dr) >> 15;
+                    pos += st8 >> 8;
+                    st8 += ds8;
+                    if (pos >= lenq) pos -= lenq;
+                    else if (pos < 0) pos += lenq;
+                    wph += winc;
+                    if (wph < prev) { g->on = 0; break; }
+                }
+                if (ds8) g->step = st8 >> 8;
+            } else
             if (g->ds8) {                    /* 1.8.1, GLISSANDO: the step moving, Q20 */
                 int32_t st8 = step << 8, ds8 = g->ds8;
                 for (i = g->delay; i < n; i++) {
@@ -1396,7 +1446,7 @@ static void granular_audio(int32_t *out, uint32_t n)
             vis_amp[v * NG + k] = g->on ? (uint8_t)(win[wph >> 22] >> 7) : 0;
         }
 
-        if (eng.mot == MO_RISON) rs_block(vo, v, n);   /* 1.8: the grains pluck the voice's string */
+        if (eng.mot == MO_RISON) rs_block(vo, v, n, fxa);   /* 1.8: the grains pluck the voice's string */
         /* the envelope, per frame, and into the mix */
         for (i = 0; i < n; i++) {
             int32_t lv;
@@ -1405,6 +1455,7 @@ static void granular_audio(int32_t *out, uint32_t n)
             lv = (((env >> 8) * vel) >> 15) * gain >> 15;
             out[2u * i] += ((vbl[i] >> 3) * lv) >> 12;         /* >> 3 first: 8 grains at full scale x 1.5 fit 32 bits */
             out[2u * i + 1u] += ((vbr[i] >> 3) * lv) >> 12;
+            if (fxa) { dbus[2u * i] += ((vdl[i] >> 3) * lv) >> 12; dbus[2u * i + 1u] += ((vdr[i] >> 3) * lv) >> 12; }
         }
         vo->env = env;
         if (!vo->gate && env == 0) {        /* released and silent: the voice is free */
@@ -1444,6 +1495,7 @@ static void granular_audio(int32_t *out, uint32_t n)
         fx_prevl = yl; fx_prevr = yr;
     }
     sample_used=used;
+    if (fxa) for (i = 0; i < 2u * n; i++) out[i] += dbus[i];   /* 1.9.4: the direct layers, past every effect */
     comp_block(out, n);
     for (i = 0; i < 2u * n; i += 2u) {
         int32_t l = out[i], r = out[i + 1u];
@@ -1596,6 +1648,7 @@ static void engine_update(void)
             if ((lay_mute >> L & 1u) || (lay_solo && !(lay_solo >> L & 1u))) vo = 0;
             ly->vol = (int32_t)(vo * vo * 32767u / 10000u);
         }
+        eng.fxs[L] = q[P_FX1 + L] >= 100u ? 32767 : (int32_t)(q[P_FX1 + L] * 32767u / 100u);   /* 1.9.4: a straight crossfade */
         if (ly->len >= 64u) {
             uint32_t lv = q[P_LV1 + L];
             if ((lay_mute >> L & 1u) || (lay_solo && !(lay_solo >> L & 1u))) lv = 0;
@@ -1605,6 +1658,7 @@ static void engine_update(void)
         }
         lay_cum[L] = cum;
     }
+    eng.fx_any = eng.fxs[0] < 32767 || eng.fxs[1] < 32767 || eng.fxs[2] < 32767 || eng.fxs[3] < 32767;
     {   /* SPLIT: the zones, one a layer with a sound (the first always has one), at the split notes */
         uint32_t n = 0;
         for (L = 0; L < NL; L++) if (L == 0u || par[P_SND + L] || (source_mode && source_layer==L+1)) zone_lay[n++] = (uint8_t)L;
@@ -2170,8 +2224,9 @@ static void note_off(uint32_t note) { if (clk.arp) arp_remove(note); else if (!h
 #define SET_VER 0x4Eu                        /* 1.4.1: and the remembered controller's bond (a pairing's keys) */
 #define NLEARN 32u
 #define PREC_MAGIC 0xA7u
-#define PREC_VER 10u                         /* 1.8: 104 parameters (MOTORE and its four) in 104; 8 (1.6..1.7: 100), 7, 6, 5, 4 and 3 converted */
-#define PREC_NP 104u
+#define PREC_VER 11u                         /* 1.9.4: 108 parameters (FX STRATI) in 108; 10 (1.8: 104 in 104), 9, 8 (1.6..1.7: 100),
+                                              * 7, 6, 5, 4 and 3 converted */
+#define PREC_NP 108u
 #define PREC_SIZE 256u
 typedef struct {
     uint8_t magic, ver, np, used;
@@ -2250,23 +2305,34 @@ static void prec_new15(prec_t *r)
     p[P_DISP] = 0; p[P_SP1] = 60; p[P_SP2] = 66; p[P_SP3] = 72;
     prec_new16(r);                           /* and on to 1.6 */
 }
-static void prec_new16(prec_t *r)           /* from 1.5 to 1.6: chromatic, the 12-bit output on */
+static void prec_new16(prec_t *r)           /* from 1.5 to 1.6: chromatic, the 12-bit output on (and 1.9.4's layers all to the effects) */
 {
+    uint32_t k;
+    for (k = 0; k < NL; k++) r->p[P_FX1 + k] = 100;
     r->p[P_SCALA] = 0; r->p[P_TONICA] = 0; r->p[P_BIT12] = 1; r->p[P_MOTORE] = 0; r->p[P_M1] = r->p[P_M2] = r->p[P_M3] = 0; r->p[P_M4] = 50;
 }
 static const uint8_t MOT_DEF[4][4] = {{0, 0, 0, 50},          /* CLASSICO (1.8.1): RITMO free, CAOS, INTERVALLI off, GLISSANDO 0 */
     {20, 30, 15, 20},                       /* STIRAMENTO: VELOCITA', SFOCATURA, ARMONICI, DERIVA */
     {50, 40, 10, 25},                       /* FORMANTI: FORMANTE, LARGHEZZA, RESPIRO, VIBRATO */
     {75, 55, 0, 80}};                       /* RISONATORE: DECADIMENTO, TIMBRO, DISPERSIONE, MIX */
-static int prec_up18(prec_t *r)             /* 1.8: a record of 1.6 .. 1.7 (100 parameters, the same layout) to this one */
+/* 1.6 .. 1.9.3: 100 or 104 parameters in 104 places, the sequence at 120 and 184, the sum at 248. 1.9.4 has 108 places: the
+ * sequence moves on by 4 and the four FX STRATI are 100 (every layer through the effects, as before) */
+#define PREC104_SUM 248u
+static int prec_up18(prec_t *r)             /* a record of 1.6 .. 1.9.3 (version 8, 9 or 10) to this one */
 {
-    uint32_t k;
-    if (r->magic != PREC_MAGIC || r->np != (r->ver == 8u ? 100u : NP) || (r->ver != 8u && r->ver != 9u) || r->sum != prec_sum(r)) return 0;
+    uint8_t *b = (uint8_t *)r;
+    uint32_t k, h = 2166136261u, sum;
+    if (r->magic != PREC_MAGIC || (r->ver != 8u && r->ver != 9u && r->ver != 10u) || r->np != (r->ver == 8u ? 100u : 104u)) return 0;
+    for (k = 0; k < PREC104_SUM; k++) h = (h ^ b[k]) * 16777619u;
+    sum = b[PREC104_SUM] | (uint32_t)b[PREC104_SUM + 1u] << 8 | (uint32_t)b[PREC104_SUM + 2u] << 16 | (uint32_t)b[PREC104_SUM + 3u] << 24;
+    if (sum != h) return 0;
+    for (k = 2u * NSTEP; k-- > 0u;) b[(uint32_t)(r->sn - b) + k] = b[16u + 104u + k];   /* the sequence: from 120 to its new place */
+    for (k = 0; k < NL; k++) r->p[P_FX1 + k] = 100;
     if (r->ver == 8u) {
         r->p[P_MOTORE] = 0;
         for (k = 0; k < 4u; k++) r->p[P_M1 + k] = 0;
     }
-    if (r->p[P_MOTORE] == MO_CLASSICO) { r->p[P_M1] = r->p[P_M2] = r->p[P_M3] = 0; r->p[P_M4] = 50; }   /* 1.8.1: CLASSICO's own four, all off */
+    if (r->ver != 10u && r->p[P_MOTORE] == MO_CLASSICO) { r->p[P_M1] = r->p[P_M2] = r->p[P_M3] = 0; r->p[P_M4] = 50; }   /* 1.8.1: CLASSICO's own four, all off */
     r->ver = PREC_VER; r->np = NP; r->sum = prec_sum(r);
     return 1;
 }
@@ -2803,6 +2869,7 @@ static void value_text(uint32_t p, char *s)
     case P_SPRAY: case P_REV: case P_PAN: case P_VOL:   /* 1.5: no longer through P_DFB (in RIPETI they showed "X n") */
         fmt_u(s, v); e = s; while (*e) e++; cat(e, "%"); break;
     case P_AREA: fmt_hund(s, v * v / 4u); break;          /* 1.5: its square */
+    case P_FX1: case P_FX2: case P_FX3: case P_FX4: if (!v) cat(s, "DIRETTO"); else { fmt_u(s, v); e = s; while (*e) e++; cat(e, "%"); } break;
     case P_VO1: case P_VO2: case P_VO3: case P_VO4: if (!v) cat(s, "OFF"); else { fmt_u(s, v); e = s; while (*e) e++; cat(e, "%"); } break;
     case P_DISP: cat(s, v ? "SPLIT" : "SOVRAPPOSTI"); break;
     case P_SP1: case P_SP2: case P_SP3:
@@ -2999,7 +3066,7 @@ static const char *page_btn(uint32_t g)       /* the button a page is under */
     if (g == PG_SOURCE || g == PG_STR || g == PG_SPLIT || g == PG_LIV || (g >= PG_LPIT && g <= PG_LAREA)) return "HOME";
     if (g == PG_GRANI || g == PG_MOT) return "EDIT";
     if (g == PG_FORMA || g == PG_TAST) return "ENV";
-    if (g == PG_MIX || g == PG_VOL || g == PG_LPAN) return "GLO";
+    if (g == PG_MIX || g == PG_VOL || g == PG_LPAN || g == PG_FXS) return "GLO";
     if (g == PG_FILT || g == PG_MOD || g == PG_DLY || g == PG_NAS2 || g == PG_RIV || g == PG_RIV2) return "FX";
     if (g == PG_SPEC || g == PG_LFO1 || g == PG_LFO2) return "LFO";
     return 0;
@@ -3965,8 +4032,9 @@ static void midi_in(uint32_t st, uint32_t d1, uint32_t d2)
     if (store.rx >= 2u && (st & 15u) != store.rx - 2u) return;   /* RICEVI CANALE n: that channel only */
     if (hi == 0x90u && d2) { note_on(d1, d2); if (rec) step_write(d1); }
     else if (hi == 0x80u || hi == 0x90u) note_off(d1);
-    else if (hi == 0xB0u && ((d1 >= 20u && d1 < 60u) || (d1 >= 70u && d1 < 90u) || (d1 >= 102u && d1 < 115u))) {
-        uint32_t p = d1 < 60u ? d1 - 20u : d1 < 90u ? d1 - 70u + P_SND : d1 < 110u ? d1 - 102u + P_MTYPE : d1 - 110u + P_MOTORE;   /* 1.8: 110..114 MOTORE */
+    else if (hi == 0xB0u && ((d1 >= 20u && d1 < 60u) || (d1 >= 70u && d1 < 90u) || (d1 >= 102u && d1 < 119u))) {
+        uint32_t p = d1 < 60u ? d1 - 20u : d1 < 90u ? d1 - 70u + P_SND : d1 < 110u ? d1 - 102u + P_MTYPE :
+                     d1 < 115u ? d1 - 110u + P_MOTORE : d1 - 115u + P_FX1;   /* 1.8: 110..114 MOTORE; 1.9.4: 115..118 FX STRATI */
         param_set(p, d2 * PMAX[p] / 127u);
     } else if (hi == 0xC0u && d1 < NPRESET) {   /* Program Change 0..63: that preset, now */
         pend_preset = -1; preset_recall(d1); dirty_hdr = 1; dirty_cells = 0xF;
@@ -4092,7 +4160,7 @@ static void app_step(void)
     if (b & (1u << BTN_EDIT)) goto_page(page == PG_GRANI ? PG_MOT : PG_GRANI);   /* GRANI, MOTORE (1.8) */
     if (b & (1u << BTN_ENV)) goto_page(page == PG_FORMA ? PG_TAST : PG_FORMA);   /* FORMA, TASTIERA (1.6) */
     if (b & (1u << BTN_GLO))                /* VOLUMI, PAN STRATI, MIX, MIDI (BT) */
-        goto_page(page == PG_VOL ? PG_LPAN : page == PG_LPAN ? PG_MIX : page == PG_MIX ? PG_MIDI :
+        goto_page(page == PG_VOL ? PG_LPAN : page == PG_LPAN ? PG_FXS : page == PG_FXS ? PG_MIX : page == PG_MIX ? PG_MIDI :
                   page == PG_MIDI && GRANA_BT ? PG_BT : PG_VOL);
     if (b & (1u << BTN_FX)) goto_page(page == PG_FILT ? PG_MOD : page == PG_MOD ? PG_DLY : page == PG_DLY ? PG_NAS2 :
                                       page == PG_NAS2 ? PG_RIV : page == PG_RIV ? PG_RIV2 : PG_FILT);   /* FILTRO, MODULAZIONE, NASTRO 1 and 2, RIVERBERO 1 and 2 */
@@ -4278,7 +4346,7 @@ static void app_step(void)
     }
     fm1_led_key(BTN_EDIT, page == PG_GRANI || page == PG_MOT);
     fm1_led_key(BTN_ENV, page == PG_FORMA || page == PG_TAST);
-    fm1_led_key(BTN_GLO, page == PG_MIX || page == PG_VOL || page == PG_LPAN || page == PG_MIDI || page == PG_BT);
+    fm1_led_key(BTN_GLO, page == PG_MIX || page == PG_VOL || page == PG_LPAN || page == PG_FXS || page == PG_MIDI || page == PG_BT);
     fm1_led_key(BTN_FX, page == PG_FILT || page == PG_MOD || page == PG_DLY || page == PG_NAS2 || page == PG_RIV || page == PG_RIV2);
     fm1_led_key(BTN_ARP, clk.arp);          /* 1.4: lit while the arpeggio plays, whatever the page */
     fm1_led_key(BTN_SEQ, clk.run);          /* lit while the sequence plays */

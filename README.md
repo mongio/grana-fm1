@@ -103,6 +103,7 @@ page's four parameters. Names as on the screen.
 |  | MOTORE: RISONATORE | DECADIMENTO | TIMBRO | DISPERSIONE | MIX |
 | GLO | VOLUMI | VOLUME 1 | VOLUME 2 | VOLUME 3 | VOLUME 4 |
 |  | PAN STRATI | PAN 1 | PAN 2 | PAN 3 | PAN 4 |
+|  | FX STRATI | FX 1 | FX 2 | FX 3 | FX 4 |
 |  | MIX | STEREO | COMPRESSORE | USCITA | VOLUME |
 | ARP | ARP | MODO | DIVISIONE | OTTAVE | GATE |
 | SEQ | SEQ | TEMPO | SWING | PASSI | DIVISIONE |
@@ -118,7 +119,12 @@ Other controls: HOME held = HOLD; SEL held = dice; ALGORITHM = engine (opens MOT
 SAVE = save (the knobs write the name); PLAY/REC = sequencer; OCT−/OCT+ = octave.
 
 At the top: the preset's name on the left, its number and the engine in the middle, the battery on the right (green,
-yellow, a red one blinking when nearly empty; a bolt on USB power). MIDI CC 110–114: the engine and its four knobs.
+yellow, a red one blinking when nearly empty; a bolt on USB power). MIDI CC 110–114: the engine and its four knobs;
+115–118: FX STRATI.
+
+FX STRATI (GLO, third press, 1.9.4): how much of each layer goes through the effects. 100% (the default) = as always;
+DIRETTO (0%) = past every effect (filter, VELVET/METALLO, crush, NASTRO and reverb), only the compressor and the volume;
+in between, part of each. Presets of earlier versions come in at 100%.
 
 ## Building
 

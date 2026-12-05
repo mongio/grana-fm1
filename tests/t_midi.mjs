@@ -16,8 +16,8 @@ const page = () => e.state() & 31;
 let ok = 0, bad = 0;
 function check(name, cond, info = '') { if (cond) ok++; else bad++; console.log((cond ? 'OK  ' : 'NO  ') + name + (info ? '  ' + info : '')); }
 run(4000);                      // the opening
-press('GLO'); press('GLO'); press('GLO'); press('GLO');
-check('GLO x4: pagina MIDI', page() === 26, 'page ' + page());
+press('GLO'); press('GLO'); press('GLO'); press('GLO'); press('GLO');
+check('GLO x5: pagina MIDI (1.9.4: FX STRATI dopo PAN STRATI)', page() === 27, 'page ' + page());
 if (process.env.OUT) fs.writeFileSync(process.env.OUT + '/midi_page.raw', Buffer.from(new Uint8Array(e.memory.buffer, e.fb(), 240 * 240 * 2)));
 e.enc(4, 1); run(50);           // KNOB 3: LEARN on
 check('LEARN acceso', e.dbg(5) === 1);
@@ -33,8 +33,8 @@ check('CC 21 = 127 -> FREQUENZA al massimo', par(37) === 200, 'v ' + par(37));
 e.midi(0xB0, 21, 0); run(20);
 check('CC 21 = 0 -> FREQUENZA a zero', par(37) === 0);
 // a learnt note: FREEZE (choice) toggles, the note does not play
-press('GLO'); press('GLO'); press('GLO'); press('GLO');   // FILTRO -> LIVELLI -> MIX -> MIDI
-check('di nuovo pagina MIDI', page() === 26, 'page ' + page());
+press('GLO'); press('GLO'); press('GLO'); press('GLO'); press('GLO');   // VOLUMI -> PAN STRATI -> FX STRATI -> MIX -> MIDI
+check('di nuovo pagina MIDI', page() === 27, 'page ' + page());
 e.enc(4, 1); run(50);
 press('LFO'); press('LFO'); press('LFO');   // LFO 1, LFO 2, SPECIALI
 check('pagina SPECIALI', page() === 8);
@@ -55,7 +55,7 @@ press('ENV'); press('ENV');
 e.enc(3, 1); run(50);
 check('TASTO = SPEGNE', par(35) === 1);
 // clock out at the preset's tempo: CLOCK OUT on
-press('GLO'); press('GLO'); press('GLO'); press('GLO');
+press('GLO'); press('GLO'); press('GLO'); press('GLO'); press('GLO');
 e.enc(2, 1); run(50);           // 1.5: KNOB 1 CLOCK: INTERNO -> INTERNO+OUT
 const c0 = e.clock_n(), bpm = par(28) + 20; run(5000);
 const got = e.clock_n() - c0, want = bpm * 24 * 5 / 60;

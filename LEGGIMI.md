@@ -89,6 +89,7 @@ Ogni pulsante apre le sue pagine, premuto di nuovo passa alla successiva. KNOB 1
 |  | MOTORE: RISONATORE | DECADIMENTO | TIMBRO | DISPERSIONE | MIX |
 | GLO | VOLUMI | VOLUME 1 | VOLUME 2 | VOLUME 3 | VOLUME 4 |
 |  | PAN STRATI | PAN 1 | PAN 2 | PAN 3 | PAN 4 |
+|  | FX STRATI | FX 1 | FX 2 | FX 3 | FX 4 |
 |  | MIX | STEREO | COMPRESSORE | USCITA | VOLUME |
 | ARP | ARP | MODO | DIVISIONE | OTTAVE | GATE |
 | SEQ | SEQ | TEMPO | SWING | PASSI | DIVISIONE |
@@ -101,7 +102,11 @@ SAVE = salva (le manopole scrivono il nome); PLAY/REC = sequencer; OCT−/OCT+ =
 
 In alto: a sinistra il nome del preset, al centro il suo numero e il motore, a destra la batteria (verde, gialla, rossa
 che lampeggia quando è quasi scarica; un fulmine quando l'FM-1 è alimentato via USB). CC MIDI 110–114: motore e i suoi
-quattro knob.
+quattro knob; 115–118: FX STRATI.
+
+FX STRATI (GLO, terza volta, 1.9.4): per ogni strato quanto passa dagli effetti. 100% (di partenza) = come sempre, tutto
+dagli effetti; DIRETTO (0%) = senza nessun effetto (filtro, VELVET/METALLO, crush, NASTRO e riverbero), solo compressore e
+volume; in mezzo, una parte e l'altra. I preset delle versioni precedenti arrivano al 100%.
 
 ## Compilare
 
