@@ -10,6 +10,7 @@ complete source under the same licence too.
 | --- | --- |
 | GRANA: `firmware/src/grana.c`, `grana_bt.c`, `grana_smc.c`, `midi_uart.c` changes, the editor `web/`, `tools/make_samples.py`, `tests/t1*.mjs`, `tests/t_*.mjs`, `rescue/` scripts, `README.md`, `LEGGIMI.md` | Copyright (C) 2026 Mario Texture, written with the help of Claude (Anthropic) |
 | The platform: `firmware/hal/`, `firmware/loader/`, `crt0.S`, `app.ld`, `firmware/src/` (`usb.c`, `ota.c`, `recovery.c`, `lcd.c`, `gfx.c`, `libc.c`, `bootguard.h`, `uac_fir.h`), `tools/` | Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments ([Felucca](https://github.com/hugelton/Felucca)), with the changes of [SLOOP](https://github.com/isod89/sloop-fm1) (isod89) |
+| The external source (1.9.x): `firmware/src/extusb/` — USB host, hub and audio from MARIO MIC LAB 0.3.0 (MPL-2.0 files, with fm1-base, felucca-bsp and Melodee's host transport: see `firmware/src/extusb/NOTICE` and `BSP-NOTICE`), bulk-only storage adapted from PHREAK; the GPL-3.0-only files (`disk.h`, `files.h`, `source*.h`, `sample_pages.h`) by Mario Texture with Claude | MPL-2.0 / GPL-3.0-only, as each file's SPDX line says |
 | The starting point: [Dinghy](https://github.com/zvenson/dinghy) — `firmware/src/dinghy.c`, the wiring `platform.c`, the host mode `tests/host.c` | zvenson |
 
 ## Third-party material

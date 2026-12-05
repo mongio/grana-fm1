@@ -1,11 +1,3 @@
-## Grana 1.9.3 USB · firmware di prova per FM‑1
-
-La pagina **SORGENTE** offre due modi di suonare un WAV dallo Zoom H2n o da una chiavetta. In **CAMP SD** puoi ripetere una sezione in RAM oppure percorrere la registrazione al ritmo di SCAN. In **FLUSSO SD** il WAV alimenta la finestra live. FREEZE trattiene il materiale e permette di esplorarlo con POSIZIONE, AREA e SCAN anche con microfono o telefono.
-
-[Scarica il pacchetto completo](https://raw.githubusercontent.com/mongio/grana-fm1/test/usb-sorgente/prova-usb/GRANA_FM1_1_9_3_USB_TEST.zip) · [Guida alla prova](prova-usb/LEGGIMI.txt) · [Firmware standard e Bluetooth](prova-usb/Firmware)
-
-Estrai lo ZIP e apri `grana-editor.html` in Chrome o Edge. Per un confronto sullo strumento usa lo stesso preset e lo stesso WAV nei due modi. La pagina SORGENTE mostra il picco di tempo audio e il tempo massimo di servizio della SD. In FLUSSO SD conta anche gli svuotamenti del buffer. La stabilità a 96 kHz sullo Zoom H2n va verificata sul dispositivo.
-
 # Mario Texture's GRANA
 
 **A granular sample player for the M-VAVE FM-1**, in the spirit of the MicroGranny 2: four layers of samples played by
@@ -20,8 +12,8 @@ and install the firmware.
 > firmware, reinstall it with the official updater or the [FM-1 Firmware Hub](https://fm1.designburgapps.com).
 > Use at your own risk.
 
-Version **1.9**. Tested on a real FM-1 (black keys) up to 1.7; the 1.8 engines are tested in the simulator and the chip
-emulator.
+Version **1.9.4**. Tested on a real FM-1 (black keys), with the external source (SORGENTE: Zoom H2n as microphone and
+as SD reader, phone) since 1.9.4.
 
 ## Install
 
@@ -67,6 +59,8 @@ other tools.
   flutter, freeze.
 - Plate reverb (Jon Dattorro's figure) with shimmer; compressor; **12-bit** output (or 16).
 - Two LFOs with many destinations, arpeggiator, 64-step sequencer, SCALES that snap the keys, drone, freeze, crush.
+- **External source** (1.9.x): a USB microphone (e.g. the Zoom H2n as audio interface, through a powered hub), the
+  phone or computer over USB, or the WAVs of an SD card or USB stick, granulated live on a layer.
 - MIDI: USB and TRS jack always on, MIDI LEARN (32 mappings), clock in and out, RICEVI filter (all / clock only / one
   channel); SMC-Mixer over Bluetooth.
 
@@ -83,6 +77,7 @@ page's four parameters. Names as on the screen.
 |  | PITCH STRATI | PITCH 1 | PITCH 2 | PITCH 3 | PITCH 4 |
 |  | INI/AREA 1-2 | INIZIO 1 | AREA 1 | INIZIO 2 | AREA 2 |
 |  | INI/AREA 3-4 | INIZIO 3 | AREA 3 | INIZIO 4 | AREA 4 |
+|  | SORGENTE | TIPO | STRATO | INGRESSO | MONITOR / SEZIONI |
 | FX | FILTRO | MODO | FREQUENZA | RISONANZA | MOVIMENTO |
 |  | MODULAZIONE | TIPO | VELOCITA' | PROFONDITA' | MIX |
 |  | NASTRO | MODO | TEMPO | RITORNO | MIX |
@@ -126,6 +121,22 @@ FX STRATI (GLO, third press, 1.9.4): how much of each layer goes through the eff
 DIRETTO (0%) = past every effect (filter, VELVET/METALLO, crush, NASTRO and reverb), only the compressor and the volume;
 in between, part of each. Presets of earlier versions come in at 100%.
 
+## The external source (SORGENTE)
+
+HOME, after STRATI and the other layer pages. **TIPO** (type): OFF, TEL/PC (phone or computer over USB), MIC USB (a USB
+microphone or audio interface, also behind a powered hub), CAMP SD and FLUSSO SD (the WAVs of an SD card or USB stick,
+FAT16/FAT32, PCM 8/16/24 bit, mono or stereo, 11.025 to 96 kHz). **STRATO**: the layer that plays the source (or, on the
+STRATI page, turn past the last sample to ESTERNA); one at a time. **INGRESSO** (input gain) and **MONITOR** (direct listening).
+- Live (TEL/PC, MIC USB): the grains read the last ~0.74 s. The SEL button on SORGENTE (or FREEZE in SPECIALI) freezes
+  the window; on the other pages SELECT moves the scan by hand inside the frozen window (1% a click).
+- CAMP SD: the WAV becomes a sample, in 0.73 s sections held in RAM; K4 SEZIONI = RIPETI (repeat) or AVANZA (SCAN moves on
+  to the next section). FLUSSO SD: the WAV streams like a live input.
+- File browser: on SORGENTE the SEL button opens the folders, SELECT scrolls, SEL opens or picks, HOME goes up.
+- SELECT on the other pages: the next or previous WAV of the same folder (unreadable ones skipped, wrapping round; it
+  starts when the knob rests and releases the freeze); on the SEL (MOTO) pages, the WAV's sections. With no external
+  layer SELECT does nothing.
+- The editor has a converter ("Campioni su SD o chiavetta") that prepares compatible WAVs from other formats.
+
 ## Building
 
 You need Linux x86-64 (or Docker), Python 3 with Pillow, the JieLi toolchain and three files of the JieLi AC79 SDK
@@ -134,9 +145,9 @@ You need Linux x86-64 (or Docker), Python 3 with Pillow, the JieLi toolchain and
 ```sh
 tools/get_toolchain.sh                         # the JieLi toolchain in ~/.jieli
 export AC79_SDK=~/fw-AC79_AIoT_SDK             # with cpu/wl82/tools/ inside
-./build.sh --release 1.8 [--bt]              # build/grana-1.8[-bluetooth].fwsc, build/grana-app[-bt].bin
+./build.sh --release 1.9.4 [--bt]            # build/grana-1.9.4[-bluetooth].fwsc, build/grana-app[-bt].bin
 sh web/build_wasm.sh                           # web/grana.wasm, the simulator (clang with wasm32)
-python3 web/make_page.py 1.8 FM-1_958 FM-1_968   # web/grana-editor.html
+python3 web/make_page.py 1.9.4 FM-1_959 FM-1_969   # web/grana-editor.html
 ```
 
 Simulator tests: `node tests/t16.mjs web/grana.wasm <1.5's grana.wasm> firmware/gen/bank_default.bin`,

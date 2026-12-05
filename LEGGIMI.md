@@ -10,8 +10,8 @@ per caricare i propri campioni e installare il firmware.
 > firmware originale basta reinstallarlo dall'editor ufficiale o dall'[FM-1 Firmware Hub](https://fm1.designburgapps.com).
 > Lo usi a tuo rischio.
 
-Versione **1.9**. Provata su un FM-1 vero (tasti neri) fino alla 1.7; i motori della 1.8 sono provati nel simulatore e
-nell'emulatore del chip.
+Versione **1.9.4**. Provata su un FM-1 vero (tasti neri), dalla 1.9.4 anche con la sorgente esterna (SORGENTE: Zoom H2n
+come microfono e come lettore di SD, telefono).
 
 ## Installazione
 
@@ -56,6 +56,8 @@ Nella cartella `rescue/` ci sono gli strumenti e le istruzioni (`rescue/LEGGIMI.
 - Riverbero plate (struttura di Jon Dattorro) con shimmer; compressore; uscita a **12 bit** (o 16).
 - Due LFO con molte destinazioni, arpeggiatore, sequencer a 64 passi, SCALE con aggancio dei tasti, drone, freeze, crush.
 - MIDI: USB e presa TRS sempre attive, MIDI LEARN (32 associazioni), clock in e out, filtro RICEVI; SMC-Mixer via Bluetooth.
+- **Sorgente esterna** (1.9.x): un microfono USB (per esempio lo Zoom H2n come interfaccia audio, tramite hub alimentato),
+  il telefono o il computer via USB, oppure i WAV di una SD o chiavetta, granulati dal vivo su uno strato.
 
 ## Le pagine
 
@@ -69,6 +71,7 @@ Ogni pulsante apre le sue pagine, premuto di nuovo passa alla successiva. KNOB 1
 |  | PITCH STRATI | PITCH 1 | PITCH 2 | PITCH 3 | PITCH 4 |
 |  | INI/AREA 1-2 | INIZIO 1 | AREA 1 | INIZIO 2 | AREA 2 |
 |  | INI/AREA 3-4 | INIZIO 3 | AREA 3 | INIZIO 4 | AREA 4 |
+|  | SORGENTE | TIPO | STRATO | INGRESSO | MONITOR / SEZIONI |
 | FX | FILTRO | MODO | FREQUENZA | RISONANZA | MOVIMENTO |
 |  | MODULAZIONE | TIPO | VELOCITA' | PROFONDITA' | MIX |
 |  | NASTRO | MODO | TEMPO | RITORNO | MIX |
@@ -108,6 +111,23 @@ FX STRATI (GLO, terza volta, 1.9.4): per ogni strato quanto passa dagli effetti.
 dagli effetti; DIRETTO (0%) = senza nessun effetto (filtro, VELVET/METALLO, crush, NASTRO e riverbero), solo compressore e
 volume; in mezzo, una parte e l'altra. I preset delle versioni precedenti arrivano al 100%.
 
+## La sorgente esterna (SORGENTE)
+
+HOME, dopo STRATI e le altre pagine degli strati. **TIPO**: OFF, TEL/PC (telefono o computer via USB), MIC USB (un
+microfono o un'interfaccia audio USB, anche dietro un hub alimentato), CAMP SD e FLUSSO SD (i WAV di una SD o chiavetta,
+FAT16/FAT32, PCM 8/16/24 bit, mono o stereo, da 11,025 a 96 kHz). **STRATO**: lo strato che suona la sorgente (oppure
+nella pagina STRATI si va oltre l'ultimo campione fino a ESTERNA); uno solo alla volta. **INGRESSO** (il guadagno) e **MONITOR**
+(l'ascolto diretto).
+- Live (TEL/PC, MIC USB): i grani leggono gli ultimi 0,74 s circa. Il pulsante SEL in SORGENTE (o FREEZE in SPECIALI)
+  congela la finestra; SELECT, nelle altre pagine, sposta a mano lo scan dentro la finestra congelata (1% a scatto).
+- CAMP SD: il WAV diventa un campione, a sezioni di 0,73 s in RAM; K4 SEZIONI = RIPETI o AVANZA (SCAN passa alla
+  sezione seguente). FLUSSO SD: il WAV scorre come un ingresso live.
+- Il browser dei file: in SORGENTE il pulsante SEL apre le cartelle, SELECT scorre, SEL apre o sceglie, HOME risale.
+- SELECT nelle altre pagine: il WAV seguente o precedente della stessa cartella (salta quelli non leggibili, gira in
+  tondo, parte quando la manopola si ferma e toglie il freeze); nelle pagine SEL (MOTO) le sezioni del WAV. Senza
+  strato esterno SELECT non cambia niente.
+- L'editor ha un convertitore ("Campioni su SD o chiavetta") che prepara WAV compatibili da altri formati.
+
 ## Compilare
 
 Serve Linux x86-64 (o Docker), Python 3 con Pillow, la toolchain JieLi e tre file dello SDK JieLi AC79
@@ -116,9 +136,9 @@ Serve Linux x86-64 (o Docker), Python 3 con Pillow, la toolchain JieLi e tre fil
 ```sh
 tools/get_toolchain.sh                         # la toolchain JieLi in ~/.jieli
 export AC79_SDK=~/fw-AC79_AIoT_SDK             # con cpu/wl82/tools/ dentro
-./build.sh --release 1.8 [--bt]              # build/grana-1.8[-bluetooth].fwsc, build/grana-app[-bt].bin
+./build.sh --release 1.9.4 [--bt]            # build/grana-1.9.4[-bluetooth].fwsc, build/grana-app[-bt].bin
 sh web/build_wasm.sh                           # web/grana.wasm, il simulatore (clang con wasm32)
-python3 web/make_page.py 1.8 FM-1_958 FM-1_968   # web/grana-editor.html
+python3 web/make_page.py 1.9.4 FM-1_959 FM-1_969   # web/grana-editor.html
 ```
 
 Prove sul simulatore: `node tests/t16.mjs web/grana.wasm <grana.wasm della 1.5> firmware/gen/bank_default.bin`,
