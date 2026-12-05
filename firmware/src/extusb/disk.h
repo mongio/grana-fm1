@@ -9,7 +9,11 @@ enum { US_DEVCTL = 15, US_TXTYPE = 24, US_RXTYPE = 26, US_RXCOUNT2 = 23, US_EOUT
 
 static uint8_t us_txb[64] __attribute__((aligned(4)));
 static uint8_t us_rxb[64 + 4] __attribute__((aligned(4)));
-static uint8_t us_sec[512] __attribute__((aligned(4)));
+#ifndef USB_WORK
+#define USB_WORK
+#endif
+/* 1.9.4: in the spare SRAM after the flash routines (GRANA + Bluetooth's RAM is full) */
+static uint8_t us_sec[512] __attribute__((aligned(4))) USB_WORK;
 static uint8_t us_buf[64], us_cbw[32];
 static uint32_t us_bin, us_bout, us_lba = ~0u, us_tag, us_root;
 static uint32_t us_spc, us_fat, us_data;  /* FAT32: sectors a cluster, the FAT's and the data's first sector */

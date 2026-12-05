@@ -1188,8 +1188,13 @@ static void comp_block(int32_t *out, uint32_t n)
 }
 
 static int32_t vbl[HALF_FRAMES], vbr[HALF_FRAMES];
-/* 1.9.4, FX STRATI: a voice's direct grains, and every voice's direct sound, around the effects to the output */
-static int32_t vdl[HALF_FRAMES], vdr[HALF_FRAMES], dbus[2u * HALF_FRAMES];
+/* 1.9.4, FX STRATI: a voice's direct grains (already >> 3, as the envelope takes them) and every voice's direct sound
+ * (>> 1, held at the int16 limits), around the effects to the output. 16 bit, in the spare SRAM after the flash routines:
+ * the RAM is full in GRANA + Bluetooth */
+#ifndef USB_WORK
+#define USB_WORK
+#endif
+static int16_t vdl[HALF_FRAMES] USB_WORK, vdr[HALF_FRAMES] USB_WORK, dbus[2u * HALF_FRAMES] USB_WORK;
 
 /* 1.8, FORMANTI: the grains come at the note's rate (a period of the note each), each read at the sound's own pace:
  * the note is the pitch, the sound and its window the timbre (pitch-synchronous, the way formants are kept) */
@@ -1246,14 +1251,14 @@ static void rs_block(voice_t *vo, uint32_t v, uint32_t n, uint32_t fxa)
         uint32_t ea = 0, da = 0;
         for (i = 0; i < n; i++) {
             ea += (uint32_t)(vbl[i] < 0 ? -vbl[i] : vbl[i]) + (uint32_t)(vbr[i] < 0 ? -vbr[i] : vbr[i]);
-            da += (uint32_t)(vdl[i] < 0 ? -vdl[i] : vdl[i]) + (uint32_t)(vdr[i] < 0 ? -vdr[i] : vdr[i]);
+            da += ((uint32_t)(vdl[i] < 0 ? -vdl[i] : vdl[i]) + (uint32_t)(vdr[i] < 0 ? -vdr[i] : vdr[i])) << 3;
         }
         ea += da;
         while (ea > 65535u) { ea >>= 1; da >>= 1; }
         if (da) ds = (int32_t)(da * 32767u / ea);
     }
     for (i = 0; i < n; i++) {
-        int32_t x = (int32_t)(((int64_t)(vbl[i] + vbr[i] + (fxa ? vdl[i] + vdr[i] : 0)) * gin) >> 16), r = w - (d8 >> 8), f = d8 & 255, s0, s1, y, o;
+        int32_t x = (int32_t)(((int64_t)(vbl[i] + vbr[i] + (fxa ? (vdl[i] + vdr[i]) * 8 : 0)) * gin) >> 16), r = w - (d8 >> 8), f = d8 & 255, s0, s1, y, o;
         s0 = L[r & (RS_N - 1)];
         s1 = L[(r - 1) & (RS_N - 1)];
         y = s0 + (((s1 - s0) * f) >> 8);
@@ -1267,10 +1272,10 @@ static void rs_block(voice_t *vo, uint32_t v, uint32_t n, uint32_t fxa)
         o = y;
         if (ds) {                            /* the string's sound shared out as its pluckers were */
             int32_t od = (o * ds) >> 15, oe = o - od;
-            vdl[i] = (int32_t)(((int64_t)vdl[i] * dry + (int64_t)od * mx) >> 15);
-            vdr[i] = (int32_t)(((int64_t)vdr[i] * dry + (int64_t)od * mx) >> 15);
+            vdl[i] = (int16_t)((vdl[i] * dry + (od >> 3) * mx) >> 15);   /* both under 32768: no wrap */
+            vdr[i] = (int16_t)((vdr[i] * dry + (od >> 3) * mx) >> 15);
             o = oe;
-        } else if (fxa) { vdl[i] = (int32_t)(((int64_t)vdl[i] * dry) >> 15); vdr[i] = (int32_t)(((int64_t)vdr[i] * dry) >> 15); }
+        } else if (fxa) { vdl[i] = (int16_t)((vdl[i] * dry) >> 15); vdr[i] = (int16_t)((vdr[i] * dry) >> 15); }
         vbl[i] = (int32_t)(((int64_t)vbl[i] * dry + (int64_t)o * mx) >> 15);
         vbr[i] = (int32_t)(((int64_t)vbr[i] * dry + (int64_t)o * mx) >> 15);
     }
@@ -1392,8 +1397,8 @@ static void granular_audio(int32_t *out, uint32_t n)
                     s = (s * win[wph >> 22]) >> 15;
                     vbl[i] += (s * el) >> 15;
                     vbr[i] += (s * er) >> 15;
-                    vdl[i] += (s * dl) >> 15;
-                    vdr[i] += (s * dr) >> 15;
+                    vdl[i] = (int16_t)(vdl[i] + ((s * dl) >> 18));   /* 8 grains at full scale: 32760, no wrap */
+                    vdr[i] = (int16_t)(vdr[i] + ((s * dr) >> 18));
                     pos += st8 >> 8;
                     st8 += ds8;
                     if (pos >= lenq) pos -= lenq;
@@ -1455,7 +1460,11 @@ static void granular_audio(int32_t *out, uint32_t n)
             lv = (((env >> 8) * vel) >> 15) * gain >> 15;
             out[2u * i] += ((vbl[i] >> 3) * lv) >> 12;         /* >> 3 first: 8 grains at full scale x 1.5 fit 32 bits */
             out[2u * i + 1u] += ((vbr[i] >> 3) * lv) >> 12;
-            if (fxa) { dbus[2u * i] += ((vdl[i] >> 3) * lv) >> 12; dbus[2u * i + 1u] += ((vdr[i] >> 3) * lv) >> 12; }
+            if (fxa) {
+                int32_t a = dbus[2u * i] + (((vdl[i] * lv) >> 12) >> 1), b = dbus[2u * i + 1u] + (((vdr[i] * lv) >> 12) >> 1);
+                dbus[2u * i] = (int16_t)(a > 32767 ? 32767 : a < -32767 ? -32767 : a);
+                dbus[2u * i + 1u] = (int16_t)(b > 32767 ? 32767 : b < -32767 ? -32767 : b);
+            }
         }
         vo->env = env;
         if (!vo->gate && env == 0) {        /* released and silent: the voice is free */
@@ -1495,7 +1504,7 @@ static void granular_audio(int32_t *out, uint32_t n)
         fx_prevl = yl; fx_prevr = yr;
     }
     sample_used=used;
-    if (fxa) for (i = 0; i < 2u * n; i++) out[i] += dbus[i];   /* 1.9.4: the direct layers, past every effect */
+    if (fxa) for (i = 0; i < 2u * n; i++) out[i] += (int32_t)dbus[i] * 2;   /* 1.9.4: the direct layers, past every effect */
     comp_block(out, n);
     for (i = 0; i < 2u * n; i += 2u) {
         int32_t l = out[i], r = out[i + 1u];
