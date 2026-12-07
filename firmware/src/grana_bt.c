@@ -73,7 +73,7 @@ BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last_ts)
 {
     uint32_t cin = pkt & 15u, st = (pkt >> 8) & 0xFFu;
     (void)ts, (void)last_ts;
-    if (!(cin >= 8u && cin <= 0xEu) && !(cin == 0xFu && (st == 0xF8u || (st >= 0xFAu && st <= 0xFCu)))) return;
+    if (!(cin >= 4u && cin <= 0xEu) && !(cin == 0xFu && (st == 0xF8u || (st >= 0xFAu && st <= 0xFCu)))) return;
     if (bti_w - bti_r >= BTQ) return;
     bt_in_q[bti_w % BTQ] = pkt;
     RING_PUBLISH_BT();
@@ -90,6 +90,7 @@ static int bt_send(uint32_t st, uint32_t d1, uint32_t d2)   /* the main loop: on
 }
 
 #include "grana_smc.c"
+#include "grana_smk.c"                         /* 1.9.5: the SMK-25 */
 
 static int bt_vm_rd(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)   /* the flash as stored */
 {
@@ -222,16 +223,20 @@ static void bt_notes_end(void)
             if (bt_held[ch][n >> 3] & (1u << (n & 7u))) { note_off(n); bt_held[ch][n >> 3] &= (uint8_t)~(1u << (n & 7u)); }
 }
 
-static int bt_smc_now(void)                     /* MODO: AUTO (a name starting SMC), MIDI, SMC */
+static int bt_name_has3(char a, char b, char c)   /* 1.4.3: anywhere in the name, any case */
 {
-    if (store.bt_mode == 1u) return 0;
-    if (store.bt_mode == 2u) return 1;
-    {   /* 1.4.3: SMC anywhere in the name, any case */
-        uint32_t i;
-        for (i = 0; i + 2u < BLE_NAME_MAX && bt_name_cur[i + 2u]; i++)
-            if ((bt_name_cur[i] | 0x20u) == 's' && (bt_name_cur[i + 1u] | 0x20u) == 'm' && (bt_name_cur[i + 2u] | 0x20u) == 'c') return 1;
-        return 0;
-    }
+    uint32_t i;
+    for (i = 0; i + 2u < BLE_NAME_MAX && bt_name_cur[i + 2u]; i++)
+        if ((bt_name_cur[i] | 0x20u) == a && (bt_name_cur[i + 1u] | 0x20u) == b && (bt_name_cur[i + 2u] | 0x20u) == c) return 1;
+    return 0;
+}
+enum { BTM_MIDI, BTM_SMC, BTM_SMK };
+static int bt_smc_now(void)                     /* MODO: AUTO (SMC or SMK in the name), MIDI, SMC, SMK-25 (1.9.5) */
+{
+    if (store.bt_mode == 1u) return BTM_MIDI;
+    if (store.bt_mode == 2u) return BTM_SMC;
+    if (store.bt_mode == 3u) return BTM_SMK;
+    return bt_name_has3('s', 'm', 'c') ? BTM_SMC : bt_name_has3('s', 'm', 'k') ? BTM_SMK : BTM_MIDI;
 }
 
 /* ---- the main loop */
@@ -247,13 +252,16 @@ static void bt_step(void)
         bti_r++;
         bt_in_n++; bt_in_last = pkt;
         if (page == PG_BT) dirty_tabs = 1;
-        if (bt_mode_live) smc_in(pkt);
+        if (bt_mode_live == BTM_SMK) { bt_note_seen(pkt); smk_in(pkt); }
+        else if ((pkt & 15u) < 8u) {}           /* (SysEx: only the SMK-25's transport) */
+        else if (bt_mode_live) smc_in(pkt);
         else { bt_note_seen(pkt); midi_in((pkt >> 8) & 0xFFu, (pkt >> 16) & 0x7Fu, (pkt >> 24) & 0x7Fu); }
     }
     if (bt_lost) {                              /* gone: its notes off, its SMC LEDs to send again next time */
         bt_lost = 0; bt_in_n = 0;
         bt_notes_end();
         smc.on = 0;
+        smk_end();
         if (lay_mute || lay_solo) { lay_mute = lay_solo = 0; engine_update(); }
         bt_wait_t0 = fm1_ms ? fm1_ms : 1u;
         dirty_tabs = 1;
@@ -297,8 +305,8 @@ static void bt_step(void)
     st = bt_state();
     if (st == BTS_LINK) {
         uint8_t live = (uint8_t)bt_smc_now();
-        if (live != bt_mode_live) { bt_mode_live = live; smc.on = 0; }
-        if (bt_mode_live) { if (!smc.on) smc_fresh(); smc_frame(); }
+        if (live != bt_mode_live) { bt_mode_live = live; smc.on = 0; smk_end(); }
+        if (bt_mode_live == BTM_SMC) { if (!smc.on) smc_fresh(); smc_frame(); }
         bt_try_t0 = 0;
     } else if (store.bt_dev_ok && !bt_scan_on) {   /* the remembered controller: initiating 8 s, a pause of 2 s, again */
         uint8_t cs = ble_central_state();
@@ -346,7 +354,7 @@ static void bt_step(void)
 /* ---- the BLUETOOTH page (GLO, after MIDI): KNOB 1 BLUETOOTH, 2 DISPOSITIVO (the remembered one, those found, CERCA,
  * DIMENTICA; OCT+ acts on it), 3 MODO, 4 AVVIO */
 static const char *const BT_PN[4] = {"BLUETOOTH", "DISPOSITIVO", "MODO", "AVVIO"};
-static const char *const BT_MODEN[3] = {"AUTO", "MIDI", "SMC"};
+static const char *const BT_MODEN[4] = {"AUTO", "MIDI", "SMC", "SMK-25"};
 static uint32_t bt_rows(uint8_t idx[BLE_SCAN_N])   /* the found devices shown, then CERCA, DIMENTICA */
 {
     return ble_scan_list(&bt_found, idx);
@@ -375,7 +383,7 @@ static void bt_knob(uint32_t c, int32_t d)
 {
     if (c == 0u) bt_set(d > 0);
     else if (c == 1u) { int32_t r = (int32_t)bt_sel + (d > 0 ? 1 : -1), n = (int32_t)bt_nrows(); bt_sel = (uint8_t)(r < 0 ? 0 : r >= n ? n - 1 : r); }
-    else if (c == 2u) { int32_t m = (int32_t)store.bt_mode + (d > 0 ? 1 : -1); store.bt_mode = (uint8_t)(m < 0 ? 0 : m > 2 ? 2 : m); settings_touch(); }
+    else if (c == 2u) { int32_t m = (int32_t)store.bt_mode + (d > 0 ? 1 : -1); store.bt_mode = (uint8_t)(m < 0 ? 0 : m > 3 ? 3 : m); settings_touch(); }
     else { store.bt_auto = d > 0; settings_touch(); }
     dirty_cells |= 1u << c;
     dirty_tabs = 1;
@@ -421,7 +429,7 @@ static void draw_bt_cell(uint32_t c)
     s[0] = 0;
     if (c == 0u) cat(s, bt_on ? "ACCESO" : "SPENTO");
     else if (c == 1u) bt_row_text(bt_sel, s);
-    else if (c == 2u) cat(s, BT_MODEN[store.bt_mode % 3u]);
+    else if (c == 2u) cat(s, BT_MODEN[store.bt_mode & 3u]);
     else cat(s, store.bt_auto ? "SI" : "NO");
     knob_cell(c, BT_PN[c], s, -1, -1, 0, 0, c == 0u && bt_on ? C_ACC : C_WHITE);
 }
@@ -462,7 +470,7 @@ static void bt_strip(char *t)                   /* the tabs' strip on the BLUETO
         uint32_t k;
         if (bt_in_n) e = t;                     /* (the width: 30 letters, the title's included) */
         else *e++ = ' ';
-        e = cat(e, bt_mode_live ? "SMC" : "MIDI");
+        e = cat(e, bt_mode_live == BTM_SMK ? "SMK-25" : bt_mode_live ? "SMC" : "MIDI");
         if (!bt_out_on) e = cat(e, " NO MIDI");
         if (!bt_in_n) return;
         e = cat(e, " IN ");

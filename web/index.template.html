@@ -125,6 +125,7 @@
   .p-btn.glow { color: #d8dade; }
   .p-btn.glow .led { background: #5a3d14; }
   .p-btn.on .led { background: var(--amber); box-shadow: 0 0 .6cqw var(--amber); }
+  .p-btn.green .led { background: #4CD67A; box-shadow: 0 0 .6cqw #4CD67A; }   /* 1.9.5: PLAY green */
   .p-btn.down { transform: translateY(.15cqw); box-shadow: 0 .1cqw 0 #17181a; }
   .p-btn span.t { position: absolute; left: 0; right: 0; bottom: 18%; }
   .p-key { border: 0; padding: 0; cursor: pointer; border-radius: .5cqw; background: linear-gradient(#6a5557, #4f3f42);
@@ -349,7 +350,7 @@
         <dt>SEQ</dt><dd>tempo da 20 a 240 BPM, swing, passi da 1 a 64, divisione; PLAY avvia e ferma (il LED di SEQ è acceso finché la sequenza suona); in REC, SEQ tenuto 1 secondo cancella la sequenza</dd>
         <dt>LFO 1, LFO 2 (LFO)</dt><dd>forma (sinusoide, triangolo, dente su e giù, quadra, caso a gradini, caso morbido), velocità (da un giro al minuto a 20 Hz a mezzi passi, o a tempo del sequencer), intensità (anche al contrario; fine vicino allo zero: 1% a 10, 25% a 50), destinazione: posizione, area, scan, dimensione, densità, spray, pitch, filtro, risonanza, volume, stereo, strati 1-2, mix e tempo del delay, mix e coda del riverbero, shimmer, velocità, profondità e mix della modulazione; LFO 2 anche velocità e intensità di LFO 1</dd>
         <dt>SPECIALI (LFO, terza volta)</dt><dd>drone (una nota fissa o l’ultima suonata), freeze, crush (riduzione di bit e campionamento), MOTORE (lo stesso di ALGORITHM)</dd>
-        <dt>BLUETOOTH (GLO, dopo MIDI; solo GRANA + Bluetooth)</dt><dd>BLUETOOTH acceso o spento; DISPOSITIVO: quello ricordato, quelli trovati, CERCA (10 secondi), DIMENTICA, e OCT+ esegue; MODO: AUTO (SMC per i dispositivi che si chiamano SMC…, altrimenti MIDI), MIDI, SMC; AVVIO: acceso da solo all’accensione. Un controller ricordato si ricollega da solo. Con lo SMC-Mixer in modalità DAW: fader 1–4 volumi degli strati, 5–8 mix del nastro, mix del riverbero, frequenza del filtro, volume (agganciano il valore quando lo raggiungono); manopole 1–4 i knob della pagina, 5–8 posizione, area, dimensione, densità; MUTE e SOLO 1–4 gli strati; SELECT 1–8 le pagine moto, grani, forma, filtro, nastro, riverbero, LFO 1, speciali; PLAY, STOP, REC il sequencer; BANK i preset, CHANNEL le pagine. Se l’FM-1 non ha la sua calibrazione radio originale, la pagina dice NO CALIBRAZIONE e il Bluetooth non parte</dd>
+        <dt>BLUETOOTH (GLO, dopo MIDI; solo GRANA + Bluetooth)</dt><dd>BLUETOOTH acceso o spento; DISPOSITIVO: quello ricordato, quelli trovati, CERCA (10 secondi), DIMENTICA, e OCT+ esegue; MODO: AUTO (SMC per i dispositivi che si chiamano SMC…, SMK-25 per quelli con SMK nel nome, altrimenti MIDI), MIDI, SMC, SMK-25; AVVIO: acceso da solo all’accensione. Un controller ricordato si ricollega da solo. Con lo SMC-Mixer in modalità DAW: fader 1–4 volumi degli strati, 5–8 mix del nastro, mix del riverbero, frequenza del filtro, volume (agganciano il valore quando lo raggiungono); manopole 1–4 i knob della pagina, 5–8 posizione, area, dimensione, densità; MUTE e SOLO 1–4 gli strati; SELECT 1–8 le pagine moto, grani, forma, filtro, nastro, riverbero, LFO 1, speciali; PLAY, STOP, REC il sequencer; BANK i preset, CHANNEL le pagine. Con la tastiera M-VAVE SMK-25 (MODO SMK-25, impostazioni di fabbrica): i tasti suonano; manopole 1–4 i knob della pagina, 5–8 posizione, area, dimensione, densità (gira prima la manopola 1: il firmware riconosce da solo i CC e se sono assoluti o relativi); pad del banco A: MUTE strati 1–4, FREEZE, DADO, DRONE, HOLD; pad del banco B: le pagine moto, grani, forma, filtro, nastro, riverbero, LFO 1, speciali; striscia pitch ±2 semitoni su tutto; striscia mod lo SCAN; pedale sustain HOLD; PLAY, STOP, REC il sequencer; ◀◀ ▶▶ i preset. Se l’FM-1 non ha la sua calibrazione radio originale, la pagina dice NO CALIBRAZIONE e il Bluetooth non parte</dd>
         <dt>MIDI (GLO, terza volta)</dt><dd>CLOCK: INTERNO o ESTERNO (ARP, SEQ e LFO a tempo, START e STOP comandano il sequencer), ciascuno anche +OUT (manda il clock in USB); RICEVI: TUTTO, SOLO CLOCK (ignora note, CC e cambi di preset) o un solo CANALE 1–16 (LEARN e SMC funzionano sempre); learn, cancella (OCT+ conferma l’ultima o tutte). LEARN: accendilo, poi muovi un controllo del controller (CC, nota o pitch bend) e un knob dell’FM-1, in qualsiasi ordine. Una nota imparata diventa un pulsante. Le impostazioni non stanno nei preset. La presa MIDI IN e la USB sono sempre attive insieme.</dd>
       </dl>
     </div>
@@ -664,7 +665,7 @@ function drawFb(fb) {
 }
 let lastPage = -1;
 function showState(leds, state) {
-  for (const [id, b] of btnEl) { b.classList.toggle('on', leds[id] === 2); b.classList.toggle('glow', leds[id] === 1); }
+  for (const [id, b] of btnEl) { b.classList.toggle('on', leds[id] === 2); b.classList.toggle('glow', leds[id] === 1); b.classList.toggle('green', id === 12 && leds[63] === 2); }
   for (let k = 0; k < 27; k++) { keyEl[k].classList.toggle('lit', leds[14 + k] === 2); keyEl[k].classList.toggle('glow', leds[14 + k] === 1); }
   const page = state & 31;
   if (page !== lastPage) {

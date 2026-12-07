@@ -83,6 +83,7 @@ static int32_t zone_of(uint32_t note)       /* the layer a note plays, -1 all of
     return zone_lay[z];
 }
 static uint8_t lay_mute, lay_solo;
+static int32_t smk_bend_ct;                 /* 1.9.5: the SMK-25's pitch strip, cents on everything (not saved) */
 static uint32_t smc_btn;                    /* 1.4.6: the SMC-Mixer's transport as the FM-1's own buttons */          /* 1.4: the SMC-Mixer's MUTE and SOLO (not saved) */
 
 /* ---- the parameters */
@@ -1699,7 +1700,7 @@ static void engine_update(void)
     eng.gframes = gf;
     d = DENS_DHZ[q[P_DENS] & 63u];
     eng.period = q[P_MOTORE] == MO_STIRA ? (int32_t)(gf / 4u) : (int32_t)(441000u / d);   /* STIRAMENTO: four at once */
-    eng.pitch_ct = ((int32_t)par[P_PITCH] - 24) * 100 + ((lfo_m[LD_PITCH] * 2400) >> 15);   /* finer: cents */
+    eng.pitch_ct = ((int32_t)par[P_PITCH] - 24) * 100 + ((lfo_m[LD_PITCH] * 2400) >> 15) + smk_bend_ct;   /* finer: cents */
     eng.jit_ct = q[P_MOTORE] == MO_STIRA ? (int32_t)(q[P_M4] * 40u / 100u) : q[P_MOTORE] == MO_FORMANTI ? 0 : (int32_t)q[P_JIT] * 12;   /* DERIVA */
     eng.win = q[P_MOTORE] == MO_STIRA ? 0u : (q[P_WIN] & 3u) * (WIN_N + 1u);   /* STIRAMENTO: soft, always */
     eng.rev = q[P_MOTORE] == MO_STIRA ? 0u : q[P_REV] * 65536u / 100u;
@@ -2254,7 +2255,7 @@ typedef struct {
 static struct {
     uint8_t ver, cur, clk_in, clk_out, nlearn, rx, pad[2];   /* rx (1.5): RICEVI, 0 TUTTO, 1 SOLO CLOCK, 2..17 CANALE 1..16 */
     learn_t lr[NLEARN];
-    uint8_t bt_auto, bt_mode, bt_dev_ok, bt_dev_rand;   /* 1.4: AVVIO, MODO (AUTO MIDI SMC), the remembered controller */
+    uint8_t bt_auto, bt_mode, bt_dev_ok, bt_dev_rand;   /* 1.4: AVVIO, MODO (AUTO MIDI SMC SMK-25), the remembered controller */
     uint8_t bt_dev_addr[6], bt_pad[2];
     char bt_dev_name[20];
     uint8_t bt_kept[112];                   /* the random address made once [0..6], the radio's trims copy [8..107] */
@@ -3730,7 +3731,8 @@ static void intro_finish(void)
     uint32_t k;
     intro = 0;
     fm1_led_bg_ns = 5000;                   /* every button and key faintly lit: the labels read in the dark */
-    for (k = 0; k < 41u; k++) fm1_led_back(k, 1);
+    for (k = 0; k < 41u; k++) fm1_led_back(k, k != BTN_PLAY);
+    fm1_led_play_green(1, 1);               /* 1.9.5: PLAY's glow green too */
     lcd_sync();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     { uint32_t k2; for (k2 = 0; k2 < MOD_BYTES / 2u; k2++) mod_line[k2] = 0; }   /* the opening drew there */
@@ -4106,6 +4108,9 @@ static void draw_midi_cell(uint32_t c)
 static uint32_t smc_sent[64], smc_nsent;    /* the simulator: what would go to the SMC-Mixer (tests) */
 static int bt_send(uint32_t st, uint32_t d1, uint32_t d2) { smc_sent[smc_nsent++ & 63u] = st << 16 | d1 << 8 | d2; return 1; }
 #include "grana_smc.c"
+#include "grana_smk.c"
+__attribute__((export_name("smk_in"))) void web_smk_in(uint32_t pkt) { smk_in(pkt); }
+__attribute__((export_name("smk_bend"))) int32_t web_smk_bend(void) { return smk_bend_ct; }
 __attribute__((export_name("smc_in"))) void web_smc_in(uint32_t st, uint32_t d1, uint32_t d2) { smc_in((st >> 4) | st << 8 | d1 << 16 | d2 << 24); }
 __attribute__((export_name("smc_frame"))) void web_smc_frame(void) { smc_frame(); }
 __attribute__((export_name("smc_sent"))) uint32_t *web_smc_sent(void) { return smc_sent; }
@@ -4360,7 +4365,8 @@ static void app_step(void)
     fm1_led_key(BTN_ARP, clk.arp);          /* 1.4: lit while the arpeggio plays, whatever the page */
     fm1_led_key(BTN_SEQ, clk.run);          /* lit while the sequence plays */
     fm1_led_key(BTN_LFO, page == PG_SPEC || page == PG_LFO1 || page == PG_LFO2);
-    fm1_led_key(BTN_PLAY, clk.run && (seq_play < 0 || (seq_play & 3) == 0));   /* blinks on the beat */
+    fm1_led_key(BTN_PLAY, 0);               /* 1.9.5: PLAY green, not red: */
+    fm1_led_play_green(clk.run && (seq_play < 0 || (seq_play & 3) == 0), 0);   /* blinks on the beat */
     fm1_led_key(BTN_REC, rec && (fm1_ms >> 7 & 1u));   /* REC blinks while it writes */
     fm1_led_key(BTN_OCT_DOWN, octave < 0);
     fm1_led_key(BTN_OCT_UP, octave > 0);

@@ -373,6 +373,17 @@ static void fm1_led_back(uint32_t id, int on)
             }
 }
 
+/* PLAY's second, green LED: the keyless matrix position column 8, row 1 (Mariotronics 1.21, from fm1-base; VIRGO 0.7.1).
+ * GRANA 1.9.5. bg: the backlight layer instead of the lit one */
+static void fm1_led_play_green(int on, int bg)
+{
+    uint8_t *l = bg ? fm1_led_bg : fm1_led;
+    if (on)
+        l[8] |= 1u << 1;
+    else
+        l[8] &= (uint8_t)~(1u << 1);
+}
+
 /* LED of key id (button 0..13 or note key 14..40) */
 static void fm1_led_key(uint32_t id, int on)
 {
