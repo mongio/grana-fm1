@@ -10,7 +10,7 @@ per caricare i propri campioni e installare il firmware.
 > firmware originale basta reinstallarlo dall'editor ufficiale o dall'[FM-1 Firmware Hub](https://fm1.designburgapps.com).
 > Lo usi a tuo rischio.
 
-Versione **1.9.4**. Provata su un FM-1 vero (tasti neri), dalla 1.9.4 anche con la sorgente esterna (SORGENTE: Zoom H2n
+Versione **1.9.6**. Provata su un FM-1 vero (tasti neri), dalla 1.9.4 anche con la sorgente esterna (SORGENTE: Zoom H2n
 come microfono e come lettore di SD, telefono).
 
 ## Installazione
@@ -55,7 +55,7 @@ Nella cartella `rescue/` ci sono gli strumenti e le istruzioni (`rescue/LEGGIMI.
   congelamento.
 - Riverbero plate (struttura di Jon Dattorro) con shimmer; compressore; uscita a **12 bit** (o 16).
 - Due LFO con molte destinazioni, arpeggiatore, sequencer a 64 passi, SCALE con aggancio dei tasti, drone, freeze, crush.
-- MIDI: USB e presa TRS sempre attive, MIDI LEARN (32 associazioni), clock in e out, filtro RICEVI; SMC-Mixer via Bluetooth.
+- MIDI: USB e presa TRS sempre attive, MIDI LEARN (32 associazioni), clock in e out, filtro RICEVI; SMC-Mixer e tastiera M-VAVE SMK-25 via Bluetooth.
 - **Sorgente esterna** (1.9.x): un microfono USB (per esempio lo Zoom H2n come interfaccia audio, tramite hub alimentato),
   il telefono o il computer via USB, oppure i WAV di una SD o chiavetta, granulati dal vivo su uno strato.
 
@@ -111,6 +111,26 @@ FX STRATI (GLO, terza volta, 1.9.4): per ogni strato quanto passa dagli effetti.
 dagli effetti; DIRETTO (0%) = senza nessun effetto (filtro, VELVET/METALLO, crush, NASTRO e riverbero), solo compressore e
 volume; in mezzo, una parte e l'altra. I preset delle versioni precedenti arrivano al 100%.
 
+Il LED di PLAY lampeggia verde a tempo mentre il sequencer suona (1.9.5).
+
+## Il sequencer
+
+- **Passo per passo** (REC a sequencer fermo): ogni nota, dai tasti o via MIDI, va nel passo segnato con la posizione del
+  momento; OCT− = pausa, OCT+ = legatura, SELECT = posizione, PRESETS sposta il passo segnato.
+- **Dal vivo** (1.9.6, REC con il sequencer in PLAY, sullo schermo REC LIVE): le note suonate (tasti, MIDI USB, TRS o
+  Bluetooth) vanno nel passo più vicino della griglia e sostituiscono quello che c'era; di un accordo resta la prima nota.
+  SELECT sceglie la griglia (QUANTIZZA 1, 2, 4 o 8 passi, resta memorizzata); OCT−/OCT+ = ottava.
+- **SEQ + OCT−** cancella tutta la sequenza; **SEQ + OCT+** annulla l'ultimo giro registrato (di nuovo: lo rimette).
+  In REC anche SEQ tenuto 1 secondo cancella la sequenza.
+
+## Tastiera M-VAVE SMK-25 via Bluetooth (1.9.5)
+
+Pagina BT, MODO **SMK-25** (o AUTO con "SMK" nel nome), impostazioni di fabbrica della tastiera (quella a 8 pad):
+tasti = note; manopole 1–4 = i knob della pagina, 5–8 = posizione, area, dimensione, densità (gira prima la manopola 1:
+GRANA riconosce da solo i CC e se sono assoluti o relativi); pad banco A = MUTE strati 1–4, FREEZE, DADO, DRONE, HOLD;
+pad banco B = pagine moto, grani, forma, filtro, nastro, riverbero, LFO 1, speciali; striscia pitch = ±2 semitoni;
+striscia mod = SCAN; pedale sustain = HOLD; PLAY / STOP / REC = sequencer; ◀◀ ▶▶ = preset.
+
 ## La sorgente esterna (SORGENTE)
 
 HOME, dopo STRATI e le altre pagine degli strati. **TIPO**: OFF, TEL/PC (telefono o computer via USB), MIC USB (un
@@ -136,9 +156,9 @@ Serve Linux x86-64 (o Docker), Python 3 con Pillow, la toolchain JieLi e tre fil
 ```sh
 tools/get_toolchain.sh                         # la toolchain JieLi in ~/.jieli
 export AC79_SDK=~/fw-AC79_AIoT_SDK             # con cpu/wl82/tools/ dentro
-./build.sh --release 1.9.4 [--bt]            # build/grana-1.9.4[-bluetooth].fwsc, build/grana-app[-bt].bin
+./build.sh --release 1.9.6 [--bt]            # build/grana-1.9.6[-bluetooth].fwsc, build/grana-app[-bt].bin
 sh web/build_wasm.sh                           # web/grana.wasm, il simulatore (clang con wasm32)
-python3 web/make_page.py 1.9.4 FM-1_959 FM-1_969   # web/grana-editor.html
+python3 web/make_page.py 1.9.6 FM-1_959 FM-1_969   # web/grana-editor.html
 ```
 
 Prove sul simulatore: `node tests/t16.mjs web/grana.wasm <grana.wasm della 1.5> firmware/gen/bank_default.bin`,

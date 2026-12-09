@@ -12,7 +12,7 @@ and install the firmware.
 > firmware, reinstall it with the official updater or the [FM-1 Firmware Hub](https://fm1.designburgapps.com).
 > Use at your own risk.
 
-Version **1.9.4**. Tested on a real FM-1 (black keys), with the external source (SORGENTE: Zoom H2n as microphone and
+Version **1.9.6**. Tested on a real FM-1 (black keys), with the external source (SORGENTE: Zoom H2n as microphone and
 as SD reader, phone) since 1.9.4.
 
 ## Install
@@ -62,7 +62,7 @@ other tools.
 - **External source** (1.9.x): a USB microphone (e.g. the Zoom H2n as audio interface, through a powered hub), the
   phone or computer over USB, or the WAVs of an SD card or USB stick, granulated live on a layer.
 - MIDI: USB and TRS jack always on, MIDI LEARN (32 mappings), clock in and out, RICEVI filter (all / clock only / one
-  channel); SMC-Mixer over Bluetooth.
+  channel); SMC-Mixer and the M-VAVE SMK-25 keyboard over Bluetooth.
 
 ## The pages
 
@@ -121,6 +121,26 @@ FX STRATI (GLO, third press, 1.9.4): how much of each layer goes through the eff
 DIRETTO (0%) = past every effect (filter, VELVET/METALLO, crush, NASTRO and reverb), only the compressor and the volume;
 in between, part of each. Presets of earlier versions come in at 100%.
 
+The PLAY LED blinks green on the beat while the sequencer runs (1.9.5).
+
+## The sequencer
+
+- **Step by step** (REC with the sequencer stopped): each note, from the keys or MIDI, goes into the marked step with the
+  position of that moment; OCT− = rest, OCT+ = tie, SELECT = position, PRESETS moves the marked step.
+- **Live** (1.9.6, REC with the sequencer playing, REC LIVE on screen): notes played (keys, MIDI over USB, TRS or
+  Bluetooth) go to the nearest step of the grid and replace what was there; of a chord, the first note. SELECT picks the
+  grid (QUANTIZZA 1, 2, 4 or 8 steps, remembered); OCT−/OCT+ = octave.
+- **SEQ + OCT−** clears the whole sequence; **SEQ + OCT+** undoes the last recorded pass (again: puts it back).
+  In REC, holding SEQ for 1 second also clears it.
+
+## M-VAVE SMK-25 keyboard over Bluetooth (1.9.5)
+
+BT page, MODO **SMK-25** (or AUTO with "SMK" in the name), the keyboard's factory settings (the 8-pad one):
+keys = notes; knobs 1–4 = the page's knobs, 5–8 = position, area, size, density (turn knob 1 first: GRANA finds the
+CCs by itself and whether they are absolute or relative); pads bank A = MUTE layers 1–4, FREEZE, DICE, DRONE, HOLD;
+pads bank B = the pages moto, grani, forma, filtro, nastro, riverbero, LFO 1, speciali; pitch strip = ±2 semitones;
+mod strip = SCAN; sustain pedal = HOLD; PLAY / STOP / REC = sequencer; ◀◀ ▶▶ = presets.
+
 ## The external source (SORGENTE)
 
 HOME, after STRATI and the other layer pages. **TIPO** (type): OFF, TEL/PC (phone or computer over USB), MIC USB (a USB
@@ -145,9 +165,9 @@ You need Linux x86-64 (or Docker), Python 3 with Pillow, the JieLi toolchain and
 ```sh
 tools/get_toolchain.sh                         # the JieLi toolchain in ~/.jieli
 export AC79_SDK=~/fw-AC79_AIoT_SDK             # with cpu/wl82/tools/ inside
-./build.sh --release 1.9.4 [--bt]            # build/grana-1.9.4[-bluetooth].fwsc, build/grana-app[-bt].bin
+./build.sh --release 1.9.6 [--bt]            # build/grana-1.9.6[-bluetooth].fwsc, build/grana-app[-bt].bin
 sh web/build_wasm.sh                           # web/grana.wasm, the simulator (clang with wasm32)
-python3 web/make_page.py 1.9.4 FM-1_959 FM-1_969   # web/grana-editor.html
+python3 web/make_page.py 1.9.6 FM-1_959 FM-1_969   # web/grana-editor.html
 ```
 
 Simulator tests: `node tests/t16.mjs web/grana.wasm <1.5's grana.wasm> firmware/gen/bank_default.bin`,
