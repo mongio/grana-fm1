@@ -814,6 +814,7 @@ static volatile uint8_t arp_ord[16], arp_up[16];   /* the notes held: as played,
 static volatile uint32_t arp_n, arp_gen;
 static volatile int32_t seq_play = -1;      /* the step playing (the screen), -1 = stopped */
 static volatile uint32_t dice_req;          /* the ISR asks the main loop to throw the dice */
+static volatile uint32_t s_loop;             /* 1.9.6: the sequence's turns (live REC's undo) */
 static uint32_t clk_acc, s_tick, s_step, s_len, s_off, a_tick, a_k, a_len, a_off, a_gen, d_tick, was_run, was_arp;
 
 static void isr_note(uint32_t v, uint32_t note, int32_t pos, uint32_t at)
@@ -848,6 +849,7 @@ static void seq_tick(uint32_t at, uint32_t len)   /* a tick of the sequencer, at
     if (++s_tick >= s_len) {
         s_tick = 0;
         s_step = (s_step + 1u) % (clk.slen ? clk.slen : 1u);
+        if (!s_step) s_loop++;
     }
 }
 
@@ -2253,7 +2255,8 @@ typedef struct {
     learn_t lr[NLEARN];
 } set12_t;
 static struct {
-    uint8_t ver, cur, clk_in, clk_out, nlearn, rx, pad[2];   /* rx (1.5): RICEVI, 0 TUTTO, 1 SOLO CLOCK, 2..17 CANALE 1..16 */
+    uint8_t ver, cur, clk_in, clk_out, nlearn, rx, rec_q, pad;   /* rx (1.5): RICEVI, 0 TUTTO, 1 SOLO CLOCK, 2..17 CANALE 1..16;
+                                              * rec_q (1.9.6, a spare byte before): live REC's grid, 1 2 4 8 steps */
     learn_t lr[NLEARN];
     uint8_t bt_auto, bt_mode, bt_dev_ok, bt_dev_rand;   /* 1.4: AVVIO, MODO (AUTO MIDI SMC SMK-25), the remembered controller */
     uint8_t bt_dev_addr[6], bt_pad[2];
@@ -3108,7 +3111,10 @@ static void draw_tabs(void)                 /* the page's name, then a mark a pa
         return;
     }
     x = cv_text(6, 1, &FONT_S, PAGE[page], C_WHITE);
-    if (page == PG_SEQ && rec) cv_text(x + 8, 1, &FONT_S, "REC", RGB(255, 80, 70));
+    if (page == PG_SEQ && rec) {            /* 1.9.6: live, with its grid */
+        static const char *const QS[4] = {"REC LIVE Q1", "REC LIVE Q2", "REC LIVE Q4", "REC LIVE Q8"};
+        cv_text(x + 8, 1, &FONT_S, clk.run ? QS[store.rec_q & 3u] : "REC", RGB(255, 80, 70));
+    }
     if (page == PG_ARP || page == PG_SEQ) { /* 1.4: what they are doing, instead of the marks */
         char t[32], *e = t;
         uint16_t col = C_LAB;
@@ -3287,7 +3293,7 @@ static void wave_body(void)
         if (k + 1u < n) cv_rect(0, y0 + lh - 1, 240, 1, C_TAB);   /* between two lanes */
     }
     if (seq) {                               /* the sequence: 16 steps of the 64, the quarter being played or written */
-        int32_t sp = seq_play, at = rec ? (int32_t)cursor : sp < 0 ? 0 : sp, q = at / 16, s;
+        int32_t sp = seq_play, at = rec && sp < 0 ? (int32_t)cursor : sp < 0 ? 0 : sp, q = at / 16, s;
         uint32_t slen = (uint32_t)par[P_SLEN] + 1u;
         for (s = 0; s < 16; s++) {
             uint32_t st = (uint32_t)(q * 16 + s), nt = seq_note[st];
@@ -3297,7 +3303,7 @@ static void wave_body(void)
             cv_rect(x0 + 1, WAV_H - 11, 13, 10, C_BLACK);
             if (nt == 1u && st < slen) cv_rect(x0, WAV_H - 7, 15, 3, c);     /* a tie: joined to the last */
             else cv_rect(x0 + 2, WAV_H - 10, 11, nt >= 2u ? 8 : 2, c);
-            if (rec && (int32_t)st == (int32_t)cursor) cv_rect(x0 + 1, WAV_H - 1, 13, 1, C_WHITE);
+            if (rec && !clk.run && (int32_t)st == (int32_t)cursor) cv_rect(x0 + 1, WAV_H - 1, 13, 1, C_WHITE);
             if (nt >= 2u && seq_pos[st] != 255u && st < slen) {   /* where the step takes its grains */
                 uint32_t px = (uint32_t)seq_pos[st] * 239u / 200u;
                 cv_rect((int32_t)px, 0, 1, 5, (int32_t)st == sp ? C_ACC : C_LAB);
@@ -3783,6 +3789,59 @@ static void step_write(uint32_t note)       /* REC: the step under the cursor, t
     dirty_hdr = 1;
 }
 
+/* 1.9.6: REC with PLAY records live: a note goes to the step nearest to when it was played (on a grid of 1, 2, 4 or 8 steps,
+ * SELECT while recording), over what was there; of a chord only the first. REC alone stays step by step. Undo: the sequence as
+ * it was before the last turn that recorded (or before REC, or a clear); undo again puts it back */
+static uint8_t und_note[NSTEP], und_pos[NSTEP], und_ok;
+static uint32_t rt_loop = 0xFFFFFFFFu, rt_last = 0xFFu, rt_ms;
+static void seq_keep(void)                  /* what undo goes back to */
+{
+    uint32_t k;
+    for (k = 0; k < NSTEP; k++) { und_note[k] = seq_note[k]; und_pos[k] = seq_pos[k]; }
+    und_ok = 1;
+}
+static void seq_undo(void)
+{
+    uint32_t k;
+    if (!und_ok) { learn_say("UNDO: NIENTE DA ANNULLARE", 0); return; }
+    for (k = 0; k < NSTEP; k++) {
+        uint8_t n = seq_note[k], p = seq_pos[k];
+        seq_note[k] = und_note[k]; seq_pos[k] = und_pos[k];
+        und_note[k] = n; und_pos[k] = p;
+    }
+    edited = 1; dirty_hdr = 1; dirty_tabs = 1;
+    learn_say("UNDO", 0);
+}
+static void seq_clear(void)
+{
+    uint32_t k;
+    seq_keep();
+    for (k = 0; k < NSTEP; k++) { seq_note[k] = 0; seq_pos[k] = 255; }
+    cursor = 0; edited = 1; dirty_hdr = 1; dirty_tabs = 1;
+    learn_say("SEQUENZA CANCELLATA", 0);
+}
+static const uint8_t REC_Q[4] = {1, 2, 4, 8};
+static void rt_write(uint32_t note)         /* live: the nearest step of the grid */
+{
+    uint32_t slen = (uint32_t)par[P_SLEN] + 1u, q = REC_Q[store.rec_q & 3u], at, len = s_len ? s_len : 1u, t;
+    int32_t sp = seq_play;
+    if (sp < 0) return;
+    at = (uint32_t)sp * len + s_tick;       /* where the sequence is, in ticks (the step's own length for all) */
+    t = (at + q * len / 2u) / (q * len) * q % slen;
+    if (t == rt_last && fm1_ms - rt_ms < 60u) return;   /* a chord: its first note only */
+    if (s_loop != rt_loop) { seq_keep(); rt_loop = s_loop; }   /* the turn's first note: undo goes back to before it */
+    rt_last = t; rt_ms = fm1_ms;
+    seq_note[t] = (uint8_t)note;
+    seq_pos[t] = par[P_POS];
+    edited = 1;
+    dirty_hdr = 1;
+}
+static void rec_note(uint32_t note)         /* a note played in REC */
+{
+    if (clk.run) rt_write(note);
+    else step_write(note);
+}
+
 static void hold_toggle(uint32_t keys)
 {
     uint32_t k;
@@ -4041,7 +4100,7 @@ static void midi_in(uint32_t st, uint32_t d1, uint32_t d2)
     if (learnt(st, d1, d2)) return;
     if (store.rx == 1u) return;             /* RICEVI SOLO CLOCK: notes, CCs, programs left alone (LEARN, SMC still work) */
     if (store.rx >= 2u && (st & 15u) != store.rx - 2u) return;   /* RICEVI CANALE n: that channel only */
-    if (hi == 0x90u && d2) { note_on(d1, d2); if (rec) step_write(d1); }
+    if (hi == 0x90u && d2) { note_on(d1, d2); if (rec) rec_note(d1); }
     else if (hi == 0x80u || hi == 0x90u) note_off(d1);
     else if (hi == 0xB0u && ((d1 >= 20u && d1 < 60u) || (d1 >= 70u && d1 < 90u) || (d1 >= 102u && d1 < 119u))) {
         uint32_t p = d1 < 60u ? d1 - 20u : d1 < 90u ? d1 - 70u + P_SND : d1 < 110u ? d1 - 102u + P_MTYPE :
@@ -4110,6 +4169,7 @@ static int bt_send(uint32_t st, uint32_t d1, uint32_t d2) { smc_sent[smc_nsent++
 #include "grana_smc.c"
 #include "grana_smk.c"
 __attribute__((export_name("smk_in"))) void web_smk_in(uint32_t pkt) { smk_in(pkt); }
+__attribute__((export_name("seq_notes"))) uint8_t *web_seq_notes(void) { return (uint8_t *)seq_note; }
 __attribute__((export_name("smk_bend"))) int32_t web_smk_bend(void) { return smk_bend_ct; }
 __attribute__((export_name("smc_in"))) void web_smc_in(uint32_t st, uint32_t d1, uint32_t d2) { smc_in((st >> 4) | st << 8 | d1 << 16 | d2 << 24); }
 __attribute__((export_name("smc_frame"))) void web_smc_frame(void) { smc_frame(); }
@@ -4142,7 +4202,7 @@ static void app_step(void)
             if (split_arm && page == PG_SPLIT && fm1_ms - t_split < 5000u) split_key(held[k]);   /* 1.5: the split where the key is */
             note_on(held[k], 110);
             midi_send(0x90, held[k], 110);
-            if (rec) step_write(held[k]);
+            if (rec) rec_note(held[k]);
         }
         if (up >> k & 1u) { note_off(held[k]); midi_send(0x80, held[k], 0); }
     }
@@ -4181,13 +4241,16 @@ static void app_step(void)
     {   /* SEQ: its page; in REC held 1 s, it empties the sequence (a bar fills meanwhile, as SAVE's) */
         static uint32_t t_seq, seq_fired;
         if (b & (1u << BTN_SEQ)) { t_seq = fm1_ms; seq_fired = 0; if (page != PG_SEQ) goto_page(PG_SEQ); }
+        if ((fm1_in.buttons >> BTN_SEQ & 1u) && (b & ((1u << BTN_OCT_DOWN) | (1u << BTN_OCT_UP)))) {
+            /* 1.9.6: SEQ + OCT- empties the sequence, SEQ + OCT+ undoes */
+            if (b & (1u << BTN_OCT_DOWN)) seq_clear();
+            if (b & (1u << BTN_OCT_UP)) seq_undo();
+            b &= ~((1u << BTN_OCT_DOWN) | (1u << BTN_OCT_UP));
+            seq_fired = 1; seq_clear_t = 0;
+        }
         if (rec && page == PG_SEQ && (fm1_in.buttons >> BTN_SEQ & 1u) && !seq_fired) {
             seq_clear_t = fm1_ms - t_seq;
-            if (seq_clear_t >= 1000u) {
-                for (k = 0; k < NSTEP; k++) { seq_note[k] = 0; seq_pos[k] = 255; }
-                cursor = 0; edited = 1; dirty_hdr = 1; seq_fired = 1; seq_clear_t = 0;
-                learn_say("SEQUENZA CANCELLATA", 0);
-            }
+            if (seq_clear_t >= 1000u) { seq_clear(); seq_fired = 1; seq_clear_t = 0; }
             dirty_tabs = 1;
         } else if (seq_clear_t) { seq_clear_t = 0; dirty_tabs = 1; }
     }
@@ -4211,15 +4274,15 @@ static void app_step(void)
     }
     if (b & (1u << BTN_REC)) {
         rec = !rec;
-        if (rec) { cursor = 0; goto_page(PG_SEQ); }
+        if (rec) { cursor = 0; goto_page(PG_SEQ); seq_keep(); rt_loop = s_loop; rt_last = 0xFFu; }   /* 1.9.6: undo goes back to before REC */
         dirty_tabs = 1;
     }
     if (b & (1u << BTN_OCT_DOWN)) {
-        if (rec) step_write(0);             /* in REC: a rest */
+        if (rec && !clk.run) step_write(0); /* in REC: a rest (1.9.6: live, the octave) */
         else if (octave > -3) octave--;
     }
     if (b & (1u << BTN_OCT_UP)) {
-        if (rec) step_write(1);             /* in REC: a tie */
+        if (rec && !clk.run) step_write(1); /* in REC: a tie (1.9.6: live, the octave) */
         else if (page == PG_MIDI) midi_delete();   /* the MIDI page: OCT+ confirms CANCELLA */
 #if GRANA_BT
         else if (page == PG_BT) bt_confirm();   /* the BLUETOOTH page: OCT+ acts on DISPOSITIVO */
@@ -4264,7 +4327,14 @@ static void app_step(void)
         }
     if ((d = fm1_enc_take(ENC_SELECT)) != 0) {
         if (page==PG_SOURCE && !save_mode) source_select(d);
-        else if (rec) {                          /* in REC: the position, a step's own place in the sound */
+        else if (rec && clk.run) {           /* 1.9.6: live REC: the grid */
+            static const char *const QN[4] = {"1 PASSO", "2 PASSI", "4 PASSI", "8 PASSI"};
+            int32_t q = (int32_t)(store.rec_q & 3u) + (d > 0 ? 1 : -1);
+            store.rec_q = (uint8_t)(q < 0 ? 0 : q > 3 ? 3 : q);
+            settings_touch();
+            learn_say("QUANTIZZA: ", QN[store.rec_q]);
+            dirty_tabs = 1;
+        } else if (rec) {                          /* in REC: the position, a step's own place in the sound */
             param_change(P_POS, accel(d, 200));
             if (page == PG_MOTO) dirty_cells |= 1u;
         } else if (learn_on) { learn_par = P_SND; t_learn = fm1_ms; learn_try(); }
