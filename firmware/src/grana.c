@@ -3858,8 +3858,9 @@ static void draw_flash(void)
         w = text_w(&FONT_L, MOT_NAME[m]);
         cv_text(120 - w / 2, 22, &FONT_L, MOT_NAME[m], C_ACC);
         cv_rect(120 - w / 2, 56, w, 2, C_RULE);
-        if (m) cv_text(6, 66, &FONT_S, MOT_NAME[m - 1u], C_LAB);
-        if (m + 1u < NMOT) { w = text_w(&FONT_S, MOT_NAME[m + 1u]); cv_text(234 - w, 66, &FONT_S, MOT_NAME[m + 1u], C_LAB); }
+        /* 2.0: the neighbours, dim, each in its engine's colour when the colour follows the engine */
+        if (m) cv_text(6, 66, &FONT_S, MOT_NAME[m - 1u], store.scol ? C_LAB : tint(THEMES[MOT_THEME[m - 1u]].acc, 150u));
+        if (m + 1u < NMOT) { w = text_w(&FONT_S, MOT_NAME[m + 1u]); cv_text(234 - w, 66, &FONT_S, MOT_NAME[m + 1u], store.scol ? C_LAB : tint(THEMES[MOT_THEME[m + 1u]].acc, 150u)); }
         w = text_w(&FONT_S, "MOTORE");
         cv_text(120 - w / 2, 2, &FONT_S, "MOTORE", C_LAB);
     } else {
@@ -4256,16 +4257,27 @@ static void draw_midi_cell(uint32_t c)
     midi_value(c, s);
     knob_cell(c, MIDI_PN[c], s, -1, -1, 0, 0, c == 2u && learn_on ? C_ACC : C_WHITE);
 }
-/* 2.0: SCHERMO. COLORE: PER MOTORE (each engine its colour) or PER PRESET (the preset's own; MOTORE: its engine's).
- * PRESET: the colour the preset in use keeps, saved with SAVE (only with PER PRESET) */
+/* 2.0: SCHERMO. COLORE: MOTORE (each engine its colour), PRESET (the preset's own; MOTORE: its engine's) or one colour
+ * for all (VERDE..BIANCO: the opening too). PRESET: the colour the preset in use keeps, saved with SAVE (only with PRESET).
+ * store.scol: 0 MOTORE, 1 PRESET, 2..7 VERDE..BIANCO */
 static uint32_t theme_want(void)
 {
+    if (store.scol >= 2u && store.scol < 2u + NTHEME) return store.scol - 2u;
     if (store.scol == 1u && cur_col && cur_col <= NTHEME) return cur_col - 1u;
     return MOT_THEME[par[P_MOTORE] & 3u];
 }
+static void theme_sync(void)                /* the screen in the colour it should have: all of it again when it changes */
+{
+    const theme_t *t = &THEMES[theme_want()];
+    if (t != th) { th = t; dirty_hdr = 1; dirty_tabs = 1; dirty_cells = 0xF; }
+}
 static void scr_knob(uint32_t c, int32_t d)
 {
-    if (c == 0u) { store.scol = d > 0 ? 1u : 0u; settings_touch(); dirty_cells |= 3u; }
+    if (c == 0u) {
+        int32_t v = (int32_t)(store.scol < 2u + NTHEME ? store.scol : 0u) + d;
+        store.scol = (uint8_t)(v < 0 ? 0 : v > (int32_t)(1u + NTHEME) ? 1u + NTHEME : (uint32_t)v);
+        settings_touch(); dirty_cells |= 3u;
+    }
     else if (c == 1u && store.scol == 1u) {
         int32_t v = (int32_t)cur_col + d;
         v = v < 0 ? 0 : v > (int32_t)NTHEME ? (int32_t)NTHEME : v;
@@ -4275,7 +4287,11 @@ static void scr_knob(uint32_t c, int32_t d)
 }
 static void draw_scr_cell(uint32_t c)
 {
-    if (c == 0u) knob_cell(0, "COLORE", store.scol == 1u ? "PRESET" : "MOTORE", (int32_t)(store.scol == 1u ? 2700 : 0), -1, 2, 0, C_WHITE);
+    if (c == 0u) {
+        uint32_t v = store.scol < 2u + NTHEME ? store.scol : 0u;
+        knob_cell(0, "COLORE", v == 0u ? "MOTORE" : v == 1u ? "PRESET" : THEME_NAME[v - 2u], (int32_t)(v * 2700u / (1u + NTHEME)), -1,
+                  2u + NTHEME, 0, v >= 2u ? THEMES[v - 2u].acc : C_WHITE);
+    }
     else if (c == 1u) {
         if (store.scol != 1u) knob_cell(1, "PRESET", "-", 0, -1, 0, 1, C_TAB);
         else {
@@ -4474,6 +4490,7 @@ static void app_step(void)
                 mot_sync();                 /* 1.8.2: the one left keeps its knobs, the one found gets its own back */
                 goto_page(PG_MOT);
                 t_flash = fm1_ms ? fm1_ms : 1u;
+                theme_sync();               /* 2.0: before the flash, or it shows in the last engine's colour */
                 draw_flash();
                 dirty_hdr = 1;
             }
@@ -4577,10 +4594,7 @@ static void app_step(void)
     }   /* the page's name, then its knobs */
     mot_sync();                             /* 1.8.2: the engine changed from SPECIALI, a CC or LEARN too */
     if (batt_shown() != batt_seen || hold != hold_seen) { batt_seen = batt_shown(); hold_seen = hold; dirty_hdr = 1; }   /* 1.8: the battery's level, its blink */
-    {   /* 2.0: the colour the screen should be in (the engine's or the preset's): all of it again when it changes */
-        const theme_t *t = &THEMES[theme_want()];
-        if (t != th) { th = t; dirty_hdr = 1; dirty_tabs = 1; dirty_cells = 0xF; }
-    }
+    theme_sync();                           /* 2.0: the engine's, the preset's or the one colour */
     if (dirty_hdr) { dirty_hdr = 0; draw_header(); }
     if (dirty_tabs) { dirty_tabs = 0; draw_tabs(); }
     {   /* while SAVE asks: the name where the knobs were; after, the knobs again */

@@ -36,6 +36,20 @@ e.enc(2, -1); run(100);
 check('PER MOTORE: STIRAMENTO = GHIACCIO', ground() === BG.GHIACCIO, ground().toString(16));
 e.enc(1, 2); run(1600);
 check('RISONATORE = VERDE', ground() === BG.VERDE, ground().toString(16));
+{   // the flash of ALGORITHM: the new engine's name underlined in its own colour at once (2.0.1)
+  e.enc(1, -1); for (let i = 0; i < 3; i++) { ms++; e.step(ms); }
+  const rule = new Uint16Array(e.memory.buffer, e.fb(), 240 * 240)[(144 + 4 + 56) * 240 + 120];
+  check('lampo di ALGORITHM: FORMANTI nel suo colore (VIOLA) subito', rule === c565('c77dff'), rule.toString(16));
+  e.enc(1, 1); run(1600);
+}
+for (let i = 0; i < 5; i++) press('GLO');
+e.enc(2, 4); run(100);      // COLORE: MOTORE -> PRESET -> VERDE -> AMBRA -> GHIACCIO
+check('COLORE fisso GHIACCIO', ground() === BG.GHIACCIO, ground().toString(16));
+e.enc(1, -3); run(1600);
+check('COLORE fisso: cambiando motore resta GHIACCIO', ground() === BG.GHIACCIO, ground().toString(16));
+e.enc(1, 3); run(1600);
+for (let i = 0; i < 5; i++) press('GLO');
+e.enc(2, -4); run(100);
 // the colour saved with the preset: SAVE on P1 (taken: SAVE held), then the record's byte
 e.enc(1, -3); run(1600);
 e.enc(2, 1); run(100);
