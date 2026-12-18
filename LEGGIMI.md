@@ -10,8 +10,8 @@ per caricare i propri campioni e installare il firmware.
 > firmware originale basta reinstallarlo dall'editor ufficiale o dall'[FM-1 Firmware Hub](https://fm1.designburgapps.com).
 > Lo usi a tuo rischio.
 
-Versione **1.9.6**. Provata su un FM-1 vero (tasti neri), dalla 1.9.4 anche con la sorgente esterna (SORGENTE: Zoom H2n
-come microfono e come lettore di SD, telefono).
+Versione **2.0.1**: grafica nuova (FOSFORO). Suono e comandi sono quelli della 1.9.6, provata su un FM-1 vero (tasti
+neri), dalla 1.9.4 anche con la sorgente esterna (SORGENTE: Zoom H2n come microfono e come lettore di SD, telefono).
 
 ## Installazione
 
@@ -94,6 +94,7 @@ Ogni pulsante apre le sue pagine, premuto di nuovo passa alla successiva. KNOB 1
 |  | PAN STRATI | PAN 1 | PAN 2 | PAN 3 | PAN 4 |
 |  | FX STRATI | FX 1 | FX 2 | FX 3 | FX 4 |
 |  | MIX | STEREO | COMPRESSORE | USCITA | VOLUME |
+|  | SCHERMO (2.0) | COLORE | PRESET | | |
 | ARP | ARP | MODO | DIVISIONE | OTTAVE | GATE |
 | SEQ | SEQ | TEMPO | SWING | PASSI | DIVISIONE |
 | GLO | MIDI | CLOCK | RICEVI | LEARN | CANCELLA |
@@ -103,8 +104,9 @@ Altri comandi: HOME tenuto = HOLD; SEL tenuto = dado; ALGORITHM = motore (apre M
 (in REC: la posizione); PRESETS = i 64 preset;
 SAVE = salva (le manopole scrivono il nome); PLAY/REC = sequencer; OCT−/OCT+ = ottava.
 
-In alto: a sinistra il nome del preset, al centro il suo numero e il motore, a destra la batteria (verde, gialla, rossa
-che lampeggia quando è quasi scarica; un fulmine quando l'FM-1 è alimentato via USB). CC MIDI 110–114: motore e i suoi
+In alto: a sinistra il nome del preset, al centro il suo numero, a destra la batteria (nel colore dello schermo;
+l'ultima tacca rossa che lampeggia quando è quasi scarica, bianca nel colore ROSSO; un fulmine quando l'FM-1 è
+alimentato via USB). CC MIDI 110–114: motore e i suoi
 quattro knob; 115–118: FX STRATI.
 
 FX STRATI (GLO, terza volta, 1.9.4): per ogni strato quanto passa dagli effetti. 100% (di partenza) = come sempre, tutto
@@ -112,6 +114,17 @@ dagli effetti; DIRETTO (0%) = senza nessun effetto (filtro, VELVET/METALLO, crus
 volume; in mezzo, una parte e l'altra. I preset delle versioni precedenti arrivano al 100%.
 
 Il LED di PLAY lampeggia verde a tempo mentre il sequencer suona (1.9.5).
+
+## Lo schermo (2.0)
+
+La grafica FOSFORO: caratteri IBM Plex Mono sfumati, ogni knob sulla sua scheda, il suono disegnato sfumato nella tinta
+del suo strato, e un'apertura in cui una forma di grana disegnata a linee, su una griglia da oscilloscopio, si sgrana.
+Sei colori: VERDE, AMBRA, GHIACCIO, ROSSO, VIOLA, BIANCO.
+GLO > SCHERMO, **COLORE**: MOTORE (ogni motore il suo: CLASSICO ambra, STIRAMENTO ghiaccio, FORMANTI viola, RISONATORE
+verde), PRESET (il colore salvato nel preset in uso; l'apertura usa quello del preset con cui GRANA riparte) oppure uno
+dei sei per tutto, apertura compresa. **PRESET**: il colore del preset in uso (MOTORE: quello del suo motore), salvato
+con SAVE; conta solo con COLORE su PRESET. COLORE è un'impostazione, non sta nei preset. I preset delle versioni
+precedenti arrivano come MOTORE.
 
 ## Il sequencer
 
@@ -156,9 +169,9 @@ Serve Linux x86-64 (o Docker), Python 3 con Pillow, la toolchain JieLi e tre fil
 ```sh
 tools/get_toolchain.sh                         # la toolchain JieLi in ~/.jieli
 export AC79_SDK=~/fw-AC79_AIoT_SDK             # con cpu/wl82/tools/ dentro
-./build.sh --release 1.9.6 [--bt]            # build/grana-1.9.6[-bluetooth].fwsc, build/grana-app[-bt].bin
+./build.sh --release 2.0.1 [--bt]            # build/grana-2.0.1[-bluetooth].fwsc, build/grana-app[-bt].bin
 sh web/build_wasm.sh                           # web/grana.wasm, il simulatore (clang con wasm32)
-python3 web/make_page.py 1.9.6 FM-1_959 FM-1_969   # web/grana-editor.html
+python3 web/make_page.py 2.0.1 FM-1_950 FM-1_960   # web/grana-editor.html
 ```
 
 Prove sul simulatore: `node tests/t16.mjs web/grana.wasm <grana.wasm della 1.5> firmware/gen/bank_default.bin`,
