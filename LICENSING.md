@@ -17,7 +17,8 @@ complete source under the same licence too.
 
 | What | Licence | Where |
 | --- | --- | --- |
-| Terminus font 8x16 (ter-u16n), rendered into `firmware/gen/felucca_font.h` | SIL OFL 1.1 | `assets/fonts/Terminus-LICENSE.txt` |
+| IBM Plex Mono (Medium, SemiBold, Bold; `assets/fonts`), rendered by `tools/gen_font_plex.py` into `firmware/gen/felucca_font.h` (GRANA 2.0) | SIL OFL 1.1 | `assets/fonts/IBM-Plex-Mono-OFL.txt` |
+| Terminus font 8x16 (ter-u16n), the screen's font up to GRANA 1.9.6 | SIL OFL 1.1 | `assets/fonts/Terminus-LICENSE.txt` |
 | JieLi AC79 SDK: `uboot.boot`, `cfg_tool.bin`, `eq_cfg_hw.bin` are read from your SDK checkout at build time and placed in the package (and inside the built editor, `grana-editor-X.Y.Z.html`, which makes the packages in the browser); no SDK files are in this tree | Apache-2.0 | <https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK> |
 | jl-uboot-tool (`rescue/jl-uboot-tool/`), with its loader blobs, unchanged | MIT, Copyright (c) 2023 Andrey Grigoryev (kagaimiq) | `rescue/jl-uboot-tool/LICENSE` |
 

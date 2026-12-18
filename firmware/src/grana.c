@@ -159,10 +159,10 @@ static const char *const MOT_NAME[NMOT] = {"CLASSICO", "STIRAMENTO", "FORMANTI",
 static const char *const MOT_KNOB[NMOT][4] = {{"RITMO", "CAOS", "INTERVALLI", "GLISSANDO"},   /* 1.8.1 */ {"VELOCITA'", "SFOCATURA", "ARMONICI", "DERIVA"},
                                               {"FORMANTE", "LARGHEZZA", "RESPIRO", "VIBRATO"},
                                               {"DECADIMENTO", "TIMBRO", "DISPERSIONE", "MIX"}};
-static const char *const PAGE[NPAGE + 3u] = {"MOTO", "GRANI", "FORMA", "MIX", "NASTRO", "RIVERBERO", "ARP", "SEQ", "SPECIALI",
+static const char *const PAGE[NPAGE + 4u] = {"MOTO", "GRANI", "FORMA", "MIX", "NASTRO", "RIVERBERO", "ARP", "SEQ", "SPECIALI",
                                         "FILTRO", "STRATI", "QUANTITA'", "MOTO 2", "LFO 1", "LFO 2", "MODULAZIONE", "RIVERBERO 2",
                                         "PITCH STRATI", "INI/AREA 1-2", "INI/AREA 3-4", "NASTRO 2",
-                                        "PAN STRATI", "VOLUMI", "SPLIT", "TASTIERA", "MOTORE", "FX STRATI", "MIDI", "BT", "SORGENTE"};
+                                        "PAN STRATI", "VOLUMI", "SPLIT", "TASTIERA", "MOTORE", "FX STRATI", "MIDI", "BT", "SORGENTE", "SCHERMO"};
 enum { PG_MOTO = 0, PG_GRANI = 1, PG_FORMA = 2, PG_MIX = 3, PG_DLY = 4, PG_RIV = 5, PG_ARP = 6, PG_SEQ = 7, PG_SPEC = 8,
        PG_FILT = 9, PG_STR = 10, PG_LIV = 11, PG_MOTO2 = 12, PG_LFO1 = 13, PG_LFO2 = 14, PG_MOD = 15, PG_RIV2 = 16,
        PG_LPIT = 17, PG_LINI = 18, PG_LAREA = 19,   /* 1.3: the layers' own pitch, start, area (HOME again) */
@@ -171,7 +171,8 @@ enum { PG_MOTO = 0, PG_GRANI = 1, PG_FORMA = 2, PG_MIX = 3, PG_DLY = 4, PG_RIV =
        PG_TAST = 24,                        /* 1.6: RETRIG, TASTO, SCALA, TONICA (ENV again) */
        PG_MOT = 25,                         /* 1.8: the engine's own knobs (EDIT again) */
        PG_FXS = 26,                         /* 1.9.4: each layer direct or through the effects (GLO) */
-       PG_MIDI = 27, PG_BT = 28, PG_SOURCE = 29 };          /* BLUETOOTH: GRANA + Bluetooth only (GRANA_BT) */
+       PG_MIDI = 27, PG_BT = 28, PG_SOURCE = 29,
+       PG_SCR = 30 };                       /* 2.0: SCHERMO (GLO), the screen's colour: a setting and the preset's */          /* BLUETOOTH: GRANA + Bluetooth only (GRANA_BT) */
 #ifndef GRANA_BT
 #define GRANA_BT 0
 #endif                     /* MIDI (1.2): the clock and MIDI LEARN, settings rather than a preset's parameters */
@@ -2247,6 +2248,8 @@ typedef struct {
     uint8_t sn[NSTEP], sp[NSTEP];
     uint32_t sum;
 } prec_t;
+/* 2.0: the preset's colour rides in `used`: bit 0 taken, bits 1..3 the colour (0 the engine's, 1..6 VERDE..BIANCO) */
+static uint8_t cur_col;                     /* the colour of what plays (saved with it) */
 typedef char prec_fits[(sizeof(prec_t) <= PREC_SIZE && NP <= PREC_NP) ? 1 : -1];
 static prec_t pr[NPRESET];
 typedef struct { uint8_t st, num, par, pad; } learn_t;   /* a message learnt: its status (kind and channel), number, parameter */
@@ -2255,7 +2258,7 @@ typedef struct {
     learn_t lr[NLEARN];
 } set12_t;
 static struct {
-    uint8_t ver, cur, clk_in, clk_out, nlearn, rx, rec_q, pad;   /* rx (1.5): RICEVI, 0 TUTTO, 1 SOLO CLOCK, 2..17 CANALE 1..16;
+    uint8_t ver, cur, clk_in, clk_out, nlearn, rx, rec_q, scol;   /* rx (1.5): RICEVI, 0 TUTTO, 1 SOLO CLOCK, 2..17 CANALE 1..16;
                                               * rec_q (1.9.6, a spare byte before): live REC's grid, 1 2 4 8 steps */
     learn_t lr[NLEARN];
     uint8_t bt_auto, bt_mode, bt_dev_ok, bt_dev_rand;   /* 1.4: AVVIO, MODO (AUTO MIDI SMC SMK-25), the remembered controller */
@@ -2577,6 +2580,7 @@ static void preset_recall(uint32_t i)
     if (par[P_SND] >= nsounds()) par[P_SND] = base[P_SND] = 0;
     for (k = P_SND2; k <= P_SND4; k++) if (par[k] > nsnd) par[k] = base[k] = 0;
     seq_recall(cur_preset);
+    cur_col = (uint8_t)(pr[cur_preset].used >> 1 & 7u); if (cur_col > 6u) cur_col = 0;
     edited = 0;
     mot_cur = (uint8_t)(par[P_MOTORE] & 3u);    /* 1.8.2: its engine as the preset has it */
     for (k = 0; k < 4u; k++) mot_mem[mot_cur][k] = par[P_M1 + k];
@@ -2587,21 +2591,39 @@ static void preset_recall(uint32_t i)
 }
 
 /* ---- the screen */
-#define C_ACC RGB(255, 176, 64)             /* amber grains */
-#define C_ACC2 RGB(255, 236, 190)
-#define C_WAV RGB(120, 150, 170)
-#define C_WAVD RGB(48, 60, 70)
-#define C_AREA RGB(26, 34, 44)
-#define C_HALO RGB(13, 17, 23)                  /* the spray's and the grain's reach */
-#define C_WAVH RGB(80, 100, 116)
-#define C_LAB RGB(130, 130, 140)
-#define C_TAB RGB(70, 70, 80)
-/* 1.7: the panels the knobs' values sit on, the header's band */
-#define C_CARD RGB(14, 15, 19)
-#define C_EDGE RGB(34, 36, 44)
-#define C_TRACK RGB(32, 34, 42)
-#define C_BAND RGB(16, 15, 14)
-#define C_RULE RGB(54, 40, 22)
+/* 2.0 (FOSFORO): six colours, each a whole set: the ground, the cards, the rules, the text, the labels, the accent and
+ * the four layers' tints. GLO > SCHERMO picks it by the engine (CLASSICO AMBRA, STIRAMENTO GHIACCIO, FORMANTI VIOLA,
+ * RISONATORE VERDE) or by the preset (its own colour, or the engine's) */
+typedef struct {
+    uint16_t bg, card, card2, line, text, lab, dim, acc, acc2, trk, lane[4];
+} theme_t;
+enum { TH_VERDE, TH_AMBRA, TH_GHIACCIO, TH_ROSSO, TH_VIOLA, TH_BIANCO, NTHEME };
+static const theme_t THEMES[NTHEME] = {
+    {RGB(6, 10, 16), RGB(12, 20, 30), RGB(19, 32, 45), RGB(27, 42, 57), RGB(220, 245, 234), RGB(124, 152, 166), RGB(62, 85, 102), RGB(88, 224, 160), RGB(180, 245, 212), RGB(22, 40, 58), {RGB(88, 224, 160), RGB(63, 182, 201), RGB(166, 240, 203), RGB(47, 143, 122)}},   /* VERDE */
+    {RGB(13, 9, 4), RGB(23, 16, 8), RGB(34, 24, 12), RGB(44, 32, 16), RGB(255, 233, 196), RGB(168, 140, 102), RGB(92, 74, 48), RGB(255, 176, 58), RGB(255, 216, 154), RGB(42, 29, 14), {RGB(255, 176, 58), RGB(224, 122, 40), RGB(255, 216, 154), RGB(184, 134, 46)}},   /* AMBRA */
+    {RGB(5, 8, 15), RGB(11, 18, 32), RGB(18, 28, 48), RGB(26, 40, 64), RGB(226, 239, 255), RGB(127, 147, 179), RGB(61, 79, 110), RGB(95, 184, 255), RGB(191, 226, 255), RGB(21, 35, 58), {RGB(95, 184, 255), RGB(122, 140, 255), RGB(191, 226, 255), RGB(63, 134, 192)}},   /* GHIACCIO */
+    {RGB(11, 5, 6), RGB(22, 10, 12), RGB(33, 16, 18), RGB(44, 21, 23), RGB(255, 217, 214), RGB(167, 122, 120), RGB(92, 58, 59), RGB(255, 77, 77), RGB(255, 170, 163), RGB(42, 18, 20), {RGB(255, 77, 77), RGB(255, 138, 92), RGB(255, 170, 163), RGB(192, 58, 72)}},   /* ROSSO */
+    {RGB(8, 6, 15), RGB(18, 13, 30), RGB(27, 20, 44), RGB(37, 28, 59), RGB(239, 229, 255), RGB(146, 132, 179), RGB(75, 63, 107), RGB(199, 125, 255), RGB(230, 196, 255), RGB(30, 23, 51), {RGB(199, 125, 255), RGB(255, 122, 217), RGB(230, 196, 255), RGB(141, 108, 255)}},   /* VIOLA */
+    {RGB(10, 10, 11), RGB(20, 20, 22), RGB(44, 44, 49), RGB(41, 41, 45), RGB(244, 241, 234), RGB(143, 140, 134), RGB(77, 75, 71), RGB(230, 225, 214), RGB(255, 255, 255), RGB(40, 40, 44), {RGB(230, 225, 214), RGB(255, 217, 160), RGB(184, 196, 208), RGB(154, 148, 138)}},   /* BIANCO */
+};
+static const char *const THEME_NAME[NTHEME] = {"VERDE", "AMBRA", "GHIACCIO", "ROSSO", "VIOLA", "BIANCO"};
+static const uint8_t MOT_THEME[4] = {TH_AMBRA, TH_GHIACCIO, TH_VIOLA, TH_VERDE};   /* by MO_ order */
+static const theme_t *th = &THEMES[TH_AMBRA];
+#undef C_WHITE
+#define C_WHITE (th->text)
+#define C_BG (th->bg)
+#define C_ACC (th->acc)
+#define C_ACC2 (th->acc2)
+#define C_WAV (th->lab)
+#define C_WAVD (th->dim)
+#define C_AREA (th->card)
+#define C_LAB (th->lab)
+#define C_TAB (th->dim)
+#define C_CARD (th->card)
+#define C_EDGE (th->line)
+#define C_TRACK (th->trk)
+#define C_RULE (th->acc)
+#define C_RED RGB(255, 80, 70)
 static void fit_text(char *s, int32_t w)   /* 1.5: cut a text to w pixels (a dot where it was cut) */
 {
     uint32_t n = 0;
@@ -2619,10 +2641,54 @@ static void fit_text(char *s, int32_t w)   /* 1.5: cut a text to w pixels (a dot
 #define WAV_H 120
 #define TAB_Y 144                            /* the page's line, 18 rows */
 #define CELL_Y 162                           /* the knobs: four cells of 60 x 78 */
-#define C_HAIR RGB(40, 38, 36)
-#define C_KTRK RGB(44, 44, 52)
-static const uint16_t MOT_ACC[4] = {RGB(255, 176, 64), RGB(130, 200, 255), RGB(255, 130, 170), RGB(96, 210, 170)};
-static uint16_t mot_acc(void) { return MOT_ACC[par[P_MOTORE] & 3u]; }
+#define C_HAIR (th->line)
+#define C_KTRK (th->trk)
+static uint16_t mot_acc(void) { return th->acc; }   /* 2.0: the accent of the colour in use */
+static uint16_t tint(uint16_t c, uint32_t a)    /* 2.0: c over the ground, a 0..256 */
+{
+    uint32_t g = th->bg, r = ((c >> 11) * a + (g >> 11) * (256u - a)) >> 8, gg = (((c >> 5) & 63u) * a + ((g >> 5) & 63u) * (256u - a)) >> 8,
+             b = ((c & 31u) * a + (g & 31u) * (256u - a)) >> 8;
+    return (uint16_t)(r << 11 | gg << 5 | b);
+}
+static uint16_t lighter(uint16_t c, uint32_t a) /* 2.0: c toward white, a 0..256 */
+{
+    uint32_t r = c >> 11, g = (c >> 5) & 63u, b = c & 31u;
+    r += (31u - r) * a >> 8; g += (63u - g) * a >> 8; b += (31u - b) * a >> 8;
+    return (uint16_t)(r << 11 | g << 5 | b);
+}
+/* 2.0: a rounded box, antialiased: its signed distance in 1/16 px (inside < 0). fill: the inside; edge: a 1 px rim */
+static int32_t rr_dist(int32_t px, int32_t py, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r)
+{
+    int32_t cx = x * 16 + w * 8, cy = y * 16 + h * 8, qx = px * 16 + 8 - cx, qy = py * 16 + 8 - cy, ox, oy, o;
+    if (!((px < x + r || px >= x + w - r) && (py < y + r || py >= y + h - r))) {   /* off the corners: the nearest side */
+        int32_t m = px - x, t = x + w - 1 - px;
+        if (t < m) m = t;
+        t = py - y; if (t < m) m = t;
+        t = y + h - 1 - py; if (t < m) m = t;
+        return -16 * m - 8;
+    }
+    if (qx < 0) qx = -qx;
+    if (qy < 0) qy = -qy;
+    qx -= w * 8 - r * 16; qy -= h * 8 - r * 16;
+    ox = qx > 0 ? qx : 0; oy = qy > 0 ? qy : 0;
+    o = (int32_t)isqrt((uint32_t)(ox * ox + oy * oy)) + (qx > qy ? (qx < 0 ? qx : 0) : (qy < 0 ? qy : 0));
+    return o - r * 16;
+}
+static void cv_rbox(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint16_t fill, uint16_t edge, int rim)
+{
+    int32_t i, j;
+    for (j = y; j < y + h; j++)
+        for (i = x; i < x + w; i++) {
+            int32_t d = rr_dist(i, j, x, y, w, h, r), a = 8 - d;
+            if (a <= 0) continue;
+            if (a >= 16 && (!rim || d < -24)) { cv_pset(i, j, fill); continue; }
+            cv_blend(i, j, fill, (uint32_t)(a >= 16 ? 15 : a * 15 / 16));
+            if (rim) {                      /* the rim, centred half a pixel in */
+                int32_t e = d + 8; if (e < 0) e = -e; e = 16 - e;
+                if (e > 0) cv_blend(i, j, edge, (uint32_t)(e >= 16 ? 15 : e * 15 / 16));
+            }
+        }
+}
 static int32_t ang10(int32_t dx, int32_t dy)  /* the angle of (dx, dy), y down, clockwise from +x, tenths of a degree */
 {
     int32_t ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, mn = ax < ay ? ax : ay, mx = ax < ay ? ay : ax, t, a;
@@ -2663,7 +2729,7 @@ static inline int32_t cov8(int32_t hw, int32_t e) { int32_t c = hw + 4 - e; retu
 static void knob_arc(int32_t v, int32_t lfo, uint32_t steps, int idle, int active, uint16_t acc)
 {
     uint32_t i, k;
-    uint16_t ptr = active ? RGB(235, 232, 225) : RGB(160, 158, 165);
+    uint16_t ptr = active ? C_WHITE : tint(C_WHITE, 190u);
     if (!kb_ok) kb_init();
     for (i = 0; i < KB_W * KB_H; i++) {
         int32_t x = KB_X0 + (int32_t)(i % KB_W), y = KB_Y0 + (int32_t)(i / KB_W), e, a, d, u;
@@ -2684,6 +2750,14 @@ static void knob_arc(int32_t v, int32_t lfo, uint32_t steps, int idle, int activ
                 int32_t su = (int32_t)(k * 2700u / (steps - 1u)), du = u - su; if (du < 0) du = -du;
                 if (du < 300 && (a = cov8(5, du * d / 573)) != 0) cv_blend(x, y, su == v ? acc : C_LAB, (uint32_t)a);
             }
+        {   /* 2.0: the value's end, a light dot on the ring */
+            int32_t du = u - v, t8, r8; if (du < 0) du = -du;
+            if (du < 400) {
+                e = d - K_R8; t8 = du * K_R8 / 573;
+                r8 = (int32_t)isqrt((uint32_t)(e * e + t8 * t8));
+                if ((a = cov8(16, r8)) != 0) cv_blend(x, y, C_ACC2, (uint32_t)a);
+            }
+        }
         if (lfo >= 0) {                      /* an LFO on it: a white dot where it is now */
             int32_t du = u - lfo, t8, r8; if (du < 0) du = -du;
             if (du < 400) {
@@ -2724,10 +2798,10 @@ static void knob_cell(uint32_t c, const char *name, const char *val, int32_t fra
     uint32_t i, j;
     int active = c == turn_k;
     uint16_t acc = mot_acc();
-    cv_begin(60, 78, C_BLACK);
-    if (c) cv_rect(0, 22, 1, 30, RGB(22, 22, 26));   /* a faint line between two knobs */
+    cv_begin(60, 78, C_BG);
+    cv_rbox(2, 2, 56, 75, 6, active ? th->card2 : C_CARD, C_ACC, active);   /* 2.0: each knob on its card */
     short_name(nm, name);
-    cv_text(30 - text_w(&FONT_S, nm) / 2, 2, &FONT_S, nm, active ? C_WHITE : C_LAB);
+    cv_text(30 - text_w(&FONT_S, nm) / 2, 4, &FONT_S, nm, active ? C_WHITE : C_LAB);
     if (frac >= 0) knob_arc(frac, lfo, steps, idle, active, acc);
     for (i = j = 0; val[i] && j < 23u; i++) v[j++] = val[i];
     v[j] = 0;
@@ -2736,7 +2810,8 @@ static void knob_cell(uint32_t c, const char *name, const char *val, int32_t fra
         v[j] = 0;
         fit_text(v, 60);
     }
-    cv_text(30 - text_w(&FONT_S, v) / 2, 60, &FONT_S, v, vcol);
+    if (text_w(&FONT_S, v) > 54) fit_text(v, 54);
+    cv_text(30 - text_w(&FONT_S, v) / 2, 58, &FONT_S, v, vcol);
     cv_blit(c * 60u, CELL_Y);
 }
 static uint32_t page, dirty_hdr = 1, dirty_tabs = 1, dirty_cells = 0xF;
@@ -3021,8 +3096,10 @@ static int32_t batt_draw(void)               /* on the header's canvas, right-al
 {
     uint32_t l = batt_shown(), k;
     int32_t x = 210, y = 4;
-    uint16_t c = l >= 5u ? RGB(80, 220, 110) : l >= 3u ? RGB(80, 210, 100) : l == 2u ? RGB(240, 200, 60) : RGB(255, 70, 60);
-    uint16_t o = l >= 5u ? c : RGB(150, 146, 140);
+    /* 2.0: in the accent; at its last bar red, blinking (in ROSSO: white) */
+    uint16_t low = th == &THEMES[TH_ROSSO] ? C_WHITE : RGB(255, 70, 60);
+    uint16_t c = l == 1u || (l == 0u && batt_level() == 1u) ? low : C_ACC;
+    uint16_t o = l >= 5u ? c : C_LAB;
     cv_rect(x, y, 24, 1, o); cv_rect(x, y + 11, 24, 1, o); cv_rect(x, y, 1, 12, o); cv_rect(x + 23, y, 1, 12, o);
     cv_rect(x + 24, y + 3, 2, 6, o);         /* the cap */
     if (l >= 5u) {                           /* USB: a bolt */
@@ -3039,13 +3116,13 @@ static void draw_header(void)               /* 1.9: the preset's name; its numbe
     int32_t lx, rx, k, pend = pend_preset >= 0;
     uint32_t pn = pend ? (uint32_t)pend_preset : cur_preset;
     uint16_t acc = mot_acc();
-    cv_begin(240, 20, C_BLACK);
+    cv_begin(240, 20, C_BG);
     cv_rect(0, 19, 240, 1, C_HAIR);
     rx = batt_draw() - 8;
     if (hold) {                              /* 1.8.2: HOLD on, beside it */
         int32_t hw = text_w(&FONT_S, "HOLD");
         rx -= hw + 8;
-        cv_card(rx, 1, hw + 8, 18, C_BLACK, acc, C_BLACK);
+        cv_rbox(rx, 1, hw + 8, 18, 4, C_BG, acc, 1);
         cv_text(rx + 4, 2, &FONT_S, "HOLD", acc);
         rx -= 6;
     }
@@ -3053,8 +3130,10 @@ static void draw_header(void)               /* 1.9: the preset's name; its numbe
     if (edited && !pend) *e++ = '*';
     *e = 0;
     rx -= text_w(&FONT_S, t);
-    if (pend) cv_card(rx - 3, 1, text_w(&FONT_S, t) + 6, 18, RGB(60, 40, 14), C_ACC, C_BLACK);   /* the preset PRESETS points at */
+    cv_rbox(rx - 5, 1, text_w(&FONT_S, t) + 10, 18, 4, th->card2, C_ACC, pend);   /* 2.0: the number on a tab; framed: the
+                                              * preset PRESETS points at */
     cv_text(rx, 2, &FONT_S, t, pend ? C_ACC2 : acc);
+    rx -= 4;
     {
         const char *n = preset_name(pn);
         for (k = 0; k < 12 && n[k]; k++) nm[k] = n[k];
@@ -3063,7 +3142,7 @@ static void draw_header(void)               /* 1.9: the preset's name; its numbe
     lx = 6;
     if (bt_link_mark) {                      /* GRANA + Bluetooth: its mark, last before the number */
         rx -= text_w(&FONT_S, "BT") + 8;
-        cv_text(rx, 2, &FONT_S, "BT", bt_link_mark == 2u ? RGB(110, 200, 255) : C_TAB);
+        cv_text(rx, 2, &FONT_S, "BT", bt_link_mark == 2u ? C_ACC2 : C_TAB);
     }
     fit_text(nm, rx - lx - 8);
     cv_text(lx, 2, &FONT_S, nm, pend ? C_ACC : C_WHITE);
@@ -3079,7 +3158,7 @@ static const char *page_btn(uint32_t g)       /* the button a page is under */
     if (g == PG_SOURCE || g == PG_STR || g == PG_SPLIT || g == PG_LIV || (g >= PG_LPIT && g <= PG_LAREA)) return "HOME";
     if (g == PG_GRANI || g == PG_MOT) return "EDIT";
     if (g == PG_FORMA || g == PG_TAST) return "ENV";
-    if (g == PG_MIX || g == PG_VOL || g == PG_LPAN || g == PG_FXS) return "GLO";
+    if (g == PG_MIX || g == PG_VOL || g == PG_LPAN || g == PG_FXS || g == PG_SCR) return "GLO";
     if (g == PG_FILT || g == PG_MOD || g == PG_DLY || g == PG_NAS2 || g == PG_RIV || g == PG_RIV2) return "FX";
     if (g == PG_SPEC || g == PG_LFO1 || g == PG_LFO2) return "LFO";
     return 0;
@@ -3087,7 +3166,7 @@ static const char *page_btn(uint32_t g)       /* the button a page is under */
 static void draw_tabs(void)                 /* the page's name, then a mark a page: where it is among them */
 {
     int32_t x;
-    cv_begin(240, 18, C_BLACK);
+    cv_begin(240, 18, C_BG);
     if (save_mode) {                        /* where to: an empty place takes a press, a taken one SAVE held 1 s */
         char q[32], *e = q;
         uint32_t taken = pr[save_dest].used;
@@ -3178,7 +3257,7 @@ static void draw_cell(uint32_t c)
     uint32_t p = pp(page, c), bar;
     char s[16];
     if (!PMAX[p]) {                          /* a free place: nothing */
-        cv_begin(60, 78, C_BLACK); cv_blit(c * 60u, CELL_Y); return;
+        cv_begin(60, 78, C_BG); cv_rbox(2, 2, 56, 75, 6, tint(C_CARD, 128u), 0, 0); cv_blit(c * 60u, CELL_Y); return;
     }
     value_text(p, s);
     {   /* a knob that does nothing now ("-"): only its track */
@@ -3192,12 +3271,8 @@ static void draw_cell(uint32_t c)
 }
 
 /* the sound: one lane, or (1.2) a lane a layer that sounds, each its own outline, area, spray, scans and grains in its colour */
-#define RGBD(r, g, b, n) RGB((r) * (n) / 100, (g) * (n) / 100, (b) * (n) / 100)
-#define LANE_COLS(r, g, b) {RGB(r, g, b), RGBD(r, g, b, 68), RGBD(r, g, b, 22), RGBD(r, g, b, 36), RGBD(r, g, b, 15), RGBD(r, g, b, 7)}
 static void draw_lane(uint32_t L, int32_t y0, int32_t lh, uint32_t one)
 {
-    static const uint16_t LC[NL][6] = {LANE_COLS(255, 176, 64), LANE_COLS(110, 200, 255), LANE_COLS(140, 230, 110),
-                                       LANE_COLS(240, 120, 220)};   /* grains, wave in the area, outside, halo, area, halo shade */
     const layer_t *ly = &lay[L];
     const uint8_t *pk = peaks[L];
     if (ly->snd==EXT_SOUND && ly->len) {
@@ -3211,8 +3286,11 @@ static void draw_lane(uint32_t L, int32_t y0, int32_t lh, uint32_t one)
         }
     }
     uint32_t len = ly->full, x, k;
-    uint16_t cw = LC[L][1], cd = LC[L][2], ch = LC[L][3], ca = LC[L][4], cs = LC[L][5];   /* 1.9: in the layer's colour */
-    uint16_t cg = L ? LC[L][0] : mot_acc();  /* the first layer's grains in the engine's colour */
+    /* 2.0: the layer's tint of the colour in use: the wave filled from dark at its middle to light at its edge (in the
+     * area), dim outside it; the area and the spray's reach a shade over the ground */
+    uint16_t base = th->lane[L & 3u], cw = lighter(base, 110u), cd = tint(base, 70u), ch = tint(base, 110u), ca = tint(base, 30u),
+             cs = tint(base, 14u), cg = base, gin[8], gout[8];
+    for (k = 0; k < 8u; k++) { gin[k] = tint(base, 120u + k * 136u / 7u); gout[k] = tint(base, 36u + k * 40u / 7u); }
     int32_t mid = y0 + lh / 2, a0, a1, h0, h1;
     if (len < 64u || !ly->len) return;
     a0 = (int32_t)((uint32_t)ly->pos0 * 240u / len);
@@ -3231,10 +3309,16 @@ static void draw_lane(uint32_t L, int32_t y0, int32_t lh, uint32_t one)
             if (xi + w >= h0 && xi + w < h1) halo = 1;
         }
         {
-            int32_t h = (int32_t)(pk[x] * (uint32_t)(lh / 2 - 2) / 255u);
+            int32_t h = (int32_t)(pk[x] * (uint32_t)(lh / 2 - 2) / 255u), yy;
+            const uint16_t *g = in ? gin : gout;
             if (in) cv_rect(xi, y0, 1, lh, ca);
             else if (halo) cv_rect(xi, y0, 1, lh, cs);
-            cv_rect(xi, mid - h, 1, 2 * h + 1, in ? cw : halo ? ch : cd);
+            for (yy = -h + 1; yy < h; yy++) {   /* the body: its shade by the distance from the middle */
+                int32_t q = yy < 0 ? -yy : yy, sy = mid + yy + cv_oy;
+                if ((uint32_t)sy < cv_h) cv_px[(uint32_t)sy * cv_w + (uint32_t)xi] = swap16(g[q * 8 / (h + 1)]);
+            }
+            if (h > 0) { uint16_t e = in ? cw : halo ? ch : cd; cv_pset(xi, mid - h, e); cv_pset(xi, mid + h, e); }
+            else cv_pset(xi, mid, in ? gin[2] : gout[2]);
         }
     }
     for (k = 0; k < NV + 1u; k++) {          /* the scans: where the next grains come from */
@@ -3248,8 +3332,11 @@ static void draw_lane(uint32_t L, int32_t y0, int32_t lh, uint32_t one)
             if (f < 0) f += (int32_t)ly->len;
             x = (uint32_t)(f + ly->wstart) * 240u / len;
         }
-        cv_rect((int32_t)x, y0, 1, lh, k == NV ? C_TAB : RGB(225, 222, 215));
-        if (k < NV) { cv_rect((int32_t)x - 1, y0, 3, 2, C_WHITE); cv_rect((int32_t)x - 1, y0 + lh - 2, 3, 2, C_WHITE); }   /* capped */
+        cv_rect((int32_t)x, y0, 1, lh, k == NV ? C_TAB : tint(C_WHITE, 215u));
+        if (k < NV) {                        /* 2.0: a little arrow on top, a cap below */
+            cv_rect((int32_t)x - 2, y0, 5, 1, C_WHITE); cv_rect((int32_t)x - 1, y0 + 1, 3, 1, C_WHITE);
+            cv_rect((int32_t)x - 1, y0 + lh - 1, 3, 1, C_WHITE);
+        }
     }
     if (a1 - a0 < 240) {                     /* 1.7: the area's two edges, a thin brighter line */
         int32_t e0 = ((a0 % 240) + 240) % 240, e1 = ((a1 % 240) + 240) % 240;
@@ -3266,14 +3353,14 @@ static void draw_lane(uint32_t L, int32_t y0, int32_t lh, uint32_t one)
         x = (uint32_t)p * 240u / len;
         yy = mid + (int32_t)((k * 37u + (uint32_t)p / 97u) % 33u) * sp / 16 - sp;
         a = 7u + vis_amp[k] * 8u / 255u;
-        {   /* a round dot, lighter than its colour, in a dark ring: it reads over the sound's own colour */
+        {   /* 2.0: a soft glow of its colour round a light core */
             int32_t dx, dy;
-            uint16_t lt = mix565(cg, C_WHITE, 6u);
-            for (dy = -3; dy <= 3; dy++) for (dx = -3; dx <= 3; dx++) {
+            uint16_t lt = lighter(cg, 200u);
+            for (dy = -4; dy <= 4; dy++) for (dx = -4; dx <= 4; dx++) {
                 int32_t r = dx * dx + dy * dy;
-                if (r <= 2) cv_blend((int32_t)x + dx, yy + dy, lt, a);
-                else if (r <= 5) cv_blend((int32_t)x + dx, yy + dy, lt, a / 2u);
-                else if (r <= 10) cv_blend((int32_t)x + dx, yy + dy, C_BLACK, 7u);
+                if (r <= 1) cv_blend((int32_t)x + dx, yy + dy, lt, a);
+                else if (r <= 2) cv_blend((int32_t)x + dx, yy + dy, lt, a * 2u / 3u);
+                else if (r <= 17) cv_blend((int32_t)x + dx, yy + dy, lighter(cg, 90u), (uint32_t)(18 - r) * a / 40u + 1u);
             }
         }
     }
@@ -3300,7 +3387,7 @@ static void wave_body(void)
             int32_t x0 = s * 15;
             uint16_t c = st >= slen ? C_AREA : nt >= 2u ? C_WAV : nt == 1u ? C_WAVD : C_TAB;
             if ((int32_t)st == sp) c = C_ACC;
-            cv_rect(x0 + 1, WAV_H - 11, 13, 10, C_BLACK);
+            cv_rect(x0 + 1, WAV_H - 11, 13, 10, C_BG);
             if (nt == 1u && st < slen) cv_rect(x0, WAV_H - 7, 15, 3, c);     /* a tie: joined to the last */
             else cv_rect(x0 + 2, WAV_H - 10, 11, nt >= 2u ? 8 : 2, c);
             if (rec && !clk.run && (int32_t)st == (int32_t)cursor) cv_rect(x0 + 1, WAV_H - 1, 13, 1, C_WHITE);
@@ -3317,16 +3404,21 @@ static void wave_body(void)
             char v[24];
             const felucca_font_t *f = &FONT_L;
             uint16_t acc = mot_acc();
-            int32_t bx = 28, by = (WAV_H - 66) / 2, bw = 184, w;
+            int32_t bx = 28, by = (WAV_H - 74) / 2, bw = 184, w;
+            uint32_t i, n = cv_w * cv_h, mx = (uint32_t)PMAX[p], at = p == P_FMODE ? fm_pos(par[p]) : par[p];
             value_text(p, v);
             if ((v[0] == '-' && !v[1]) || v[0] == '(') goto no_box;   /* a knob that does nothing now */
-            if (text_w(f, v) > bw - 8) f = &FONT_S;
-            cv_card(bx, by, bw, 66, RGB(12, 11, 10), acc, C_BLACK);
-            cv_card(bx + 1, by + 1, bw - 2, 64, RGB(12, 11, 10), acc, acc);
+            if (text_w(f, v) > bw - 12) f = &FONT_S;
+            for (i = 0; i < n; i++) cv_px[i] = swap16(mix565(swap16(cv_px[i]), C_BG, 9u));   /* 2.0: the sound dimmed behind */
+            cv_rbox(bx, by, bw, 74, 10, th->card2, acc, 1);
             w = text_w(&FONT_S, pname_of(p));
             cv_text(120 - w / 2, by + 6, &FONT_S, pname_of(p), C_LAB);
             w = text_w(f, v);
-            cv_text(120 - w / 2, f == &FONT_L ? by + 26 : by + 36, f, v, acc);
+            cv_text(120 - w / 2, f == &FONT_L ? by + 22 : by + 32, f, v, C_WHITE);
+            if (mx) {                        /* where it stands in its range */
+                cv_rbox(bx + 16, by + 60, bw - 32, 4, 2, C_TRACK, 0, 0);
+                if (at) cv_rbox(bx + 16, by + 60, (int32_t)((bw - 32) * (at > mx ? mx : at) / mx) < 4 ? 4 : (int32_t)((bw - 32) * (at > mx ? mx : at) / mx), 4, 2, acc, 0, 0);
+            }
         }
     }
 no_box:;
@@ -3335,7 +3427,7 @@ static void draw_wave(void)                  /* 1.9: 120 rows, the canvas holds 
 {
     uint32_t h;
     for (h = 0; h < 2u; h++) {
-        cv_begin(240, WAV_H / 2, C_BLACK);
+        cv_begin(240, WAV_H / 2, C_BG);
         cv_oy = -(int32_t)(h * WAV_H / 2);
         wave_body();
         cv_oy = 0;
@@ -3343,48 +3435,156 @@ static void draw_wave(void)                  /* 1.9: 120 rows, the canvas holds 
     }
 }
 
-/* ---- the opening: Mario Texture's GRANA, a wheel of grana cheese with a wedge cut out. It appears whole and solid
- * (dense grains on a 2 px grid, each with its own shade), its crystals glint, then it comes apart into grains. All of
- * it lives in the sound's RAM (no sound is loaded yet): the screen, the grains, the two titles' masks. */
-#define IN_DOTS 4480u
-#define IN_END 3600u
-#define W_CX 120
-#define W_CY 80                              /* the top face's centre */
-#define W_RX 74
-#define W_RY 21
+/* ---- the opening (2.0, FOSFORO): Mario Texture's GRANA. A wheel of grana with a wedge pulled out, drawn in lines on a
+ * scope's grid in the colour in use; it fades in, its crystals glint, then it comes apart: 2 x 2 cells of the drawing
+ * leave one by one (the wedge first) as grains that drift out with a little gravity, placed to a fraction of a pixel.
+ * All of it lives in the sound's RAM (no sound is loaded yet): the screen, the drawing, the grains. */
+#define IN_END 3650u
+#define W_CX 108                             /* the top face's centre */
+#define W_CY 96
+#define W_RX 80
+#define W_RY 25
 #define W_H 40                               /* the wheel's height */
-#define T1_Y 2                               /* "Mario Texture's": its mask's top, 44 rows */
-#define T1_H 44
-#define T2_Y 150                             /* "GRANA": 74 rows */
-#define T2_H 74
-static uint32_t intro = 1, intro_t0, intro_last, in_n;
-#define IN_BASE ((uint8_t *)smp_mem + 240u * 240u * 2u)
-#define in_hx ((int16_t *)IN_BASE)
-#define in_hy (in_hx + IN_DOTS)
-#define in_sx (in_hy + IN_DOTS)
-#define in_sy (in_sx + IN_DOTS)
-#define in_dl ((uint16_t *)(in_sy + IN_DOTS))
-#define in_rgb ((uint8_t *)(in_dl + IN_DOTS))      /* r g b a grain */
-#define in_m1 (in_rgb + 3u * IN_DOTS)              /* the titles: 0 nothing, 1..15 the letter, 16 its outline */
-#define in_m2 (in_m1 + 240u * T1_H)
-typedef char in_fits[(240u * 240u * 2u + 13u * IN_DOTS + 240u * (T1_H + T2_H) <= SMP_BYTES + MOD_BYTES) ? 1 : -1];
+#define W_DX 28                              /* the wedge, pulled out */
+#define W_DY 15
+#define IM_X 22                              /* the drawing's box on the screen */
+#define IM_Y 66
+#define IM_W 204
+#define IM_H 105
+#define IC_S 2                               /* its cells: 2 x 2 */
+#define IC_W (IM_W / IC_S)
+#define IC_H (IM_H / IC_S)
+#define IC_N (IC_W * IC_H)
+static uint32_t intro = 1, intro_t0, intro_last;
+static uint32_t theme_want(void);
+#define in_im ((uint8_t *)smp_mem + 240u * 240u * 2u)          /* the drawing: the accent's strength 0..255 */
+#define in_dl ((uint16_t *)(in_im + ((IM_W * IM_H + 3u) & ~3u)))         /* a cell: when it leaves (ms after 1.7 s, 0xFFFF never) */
+#define in_tx (in_dl + IC_N)                                    /* where it goes, 1/16 px */
+#define in_ty (in_tx + IC_N)
+#define in_av ((uint8_t *)(in_ty + IC_N))                       /* how much of the drawing it holds */
+typedef char in_fits[(240u * 240u * 2u + IM_W * IM_H + 2u + 7u * IC_N + 2u + 4u * 140u <= SMP_BYTES + MOD_BYTES) ? 1 : -1];
 static uint16_t *in_fb(void) { return (uint16_t *)smp_mem; }
-static inline uint16_t in_col(uint32_t r, uint32_t g, uint32_t b, uint32_t a)   /* a 0..256, byte-swapped as cv_px */
+static const int16_t QSIN[65] = {0, 804, 1608, 2410, 3212, 4011, 4808, 5602, 6393, 7179, 7962, 8739, 9512, 10278, 11039, 11793,
+    12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530, 18204, 18868, 19519, 20159, 20787, 21403, 22005, 22594, 23170, 23731,
+    24279, 24811, 25329, 25832, 26319, 26790, 27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956, 30273, 30571, 30852, 31113,
+    31356, 31580, 31785, 31971, 32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757, 32767};
+static int32_t in_sin(uint32_t ph)           /* a true sine, -32767..32767, a turn = 2^32 */
 {
-    uint32_t c = RGB(r * a >> 8, g * a >> 8, b * a >> 8);
-    return (uint16_t)((c >> 8) | (c << 8 & 0xFF00u));
+    uint32_t q = ph >> 30, f = ph & 0x3FFFFFFFu, i = f >> 24, r = (f >> 8) & 0xFFFFu;
+    int32_t a, b, v;
+    if (q & 1u) { f = 0x3FFFFFFFu - f; i = f >> 24; r = (f >> 8) & 0xFFFFu; }
+    a = QSIN[i]; b = QSIN[i + 1u];
+    v = a + (int32_t)(((int64_t)(b - a) * (int32_t)r) >> 16);
+    return q & 2u ? -v : v;
 }
-static void in_dot(int32_t x, int32_t y, int32_t r, uint16_t c)
+static uint32_t in_deg(int32_t d10) { return (uint32_t)((int64_t)(d10 < 0 ? d10 + 3600 : d10) * 1193046 + ((int64_t)(d10 < 0 ? d10 + 3600 : d10) * 4710 >> 14)); }  /* tenths of a degree -> a phase */
+static void in_pt(uint32_t ph, int32_t dy, int32_t ox, int32_t oy, int32_t *x, int32_t *y)   /* the rim, 1/16 px, in the box */
 {
-    int32_t i, j;
-    uint16_t *fb = in_fb();
-    for (j = -r; j <= r; j++) {
-        int32_t yy = y + j;
-        if ((uint32_t)yy >= 240u) continue;
-        for (i = -r; i <= r; i++) {
-            int32_t xx = x + i;
-            if ((uint32_t)xx < 240u && i * i + j * j <= r * r + r) fb[yy * 240 + xx] = c;
+    *x = (W_CX + ox - IM_X) * 16 + (int32_t)(((int64_t)in_sin(ph + 0x40000000u) * W_RX * 16) >> 15);
+    *y = (W_CY + oy + dy - IM_Y) * 16 + (int32_t)(((int64_t)in_sin(ph) * W_RY * 16) >> 15);
+}
+static void in_put(int32_t i, int32_t j, int32_t v, int32_t cov)   /* towards v by cov/64 */
+{
+    uint8_t *p;
+    if ((uint32_t)i >= IM_W || (uint32_t)j >= IM_H || cov <= 0) return;
+    p = &in_im[j * IM_W + i];
+    if (cov > 64) cov = 64;
+    *p = (uint8_t)(*p + ((v - *p) * cov) / 64);
+}
+#define IN_PMAX 140
+#define in_px ((int16_t *)(in_av + ((IC_N + 3u) & ~3u)))                /* a polygon being drawn (in the sound's RAM too) */
+#define in_py (in_px + IN_PMAX)
+static int32_t in_np;
+static void in_poly_fill(int32_t v)         /* the polygon in in_px/in_py (1/16 px), filled, 4 rows a pixel */
+{
+    int32_t y0 = 0x7FFF, y1 = -1, j, s, k;
+    int16_t cov[IM_W];
+    for (k = 0; k < in_np; k++) { if (in_py[k] < y0) y0 = in_py[k]; if (in_py[k] > y1) y1 = in_py[k]; }
+    y0 = y0 >> 4; y1 = (y1 >> 4) + 1;
+    if (y0 < 0) y0 = 0;
+    if (y1 > IM_H) y1 = IM_H;
+    for (j = y0; j < y1; j++) {
+        for (k = 0; k < IM_W; k++) cov[k] = 0;
+        for (s = 0; s < 4; s++) {
+            int32_t sy = j * 16 + s * 4 + 2, xs[16], n = 0, a, b;
+            for (k = 0; k < in_np; k++) {
+                int32_t ax = in_px[k], ay = in_py[k], bx = in_px[(k + 1) % in_np], by = in_py[(k + 1) % in_np];
+                if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) { if (n < 16) xs[n++] = ax + (bx - ax) * (sy - ay) / (by - ay); }
+            }
+            for (a = 1; a < n; a++) for (b = a; b > 0 && xs[b - 1] > xs[b]; b--) { int32_t t = xs[b]; xs[b] = xs[b - 1]; xs[b - 1] = t; }
+            for (a = 0; a + 1 < n; a += 2) {
+                int32_t xa = xs[a] < 0 ? 0 : xs[a], xb = xs[a + 1] > IM_W * 16 ? IM_W * 16 : xs[a + 1], i;
+                for (i = xa >> 4; i <= (xb - 1) >> 4 && i < IM_W; i++) {
+                    int32_t l = i * 16 > xa ? i * 16 : xa, r = i * 16 + 16 < xb ? i * 16 + 16 : xb;
+                    if (r > l) cov[i] = (int16_t)(cov[i] + r - l);
+                }
+            }
         }
+        for (k = 0; k < IM_W; k++) if (cov[k]) in_put(k, j, v, cov[k]);
+    }
+}
+static void in_seg(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w16, int32_t v)   /* a line, 1/16 px, w16 wide */
+{
+    if ((x1 > x0 ? x1 - x0 : x0 - x1) + (y1 > y0 ? y1 - y0 : y0 - y1) > 128) {   /* long: in halves (32-bit sums only) */
+        int32_t mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        in_seg(x0, y0, mx, my, w16, v); in_seg(mx, my, x1, y1, w16, v);
+        return;
+    }
+    {
+    int32_t i, j, ix0 = ((x0 < x1 ? x0 : x1) - w16) >> 4, ix1 = ((x0 > x1 ? x0 : x1) + w16) >> 4,
+            iy0 = ((y0 < y1 ? y0 : y1) - w16) >> 4, iy1 = ((y0 > y1 ? y0 : y1) + w16) >> 4, dx = x1 - x0, dy = y1 - y0, ll = dx * dx + dy * dy;
+    for (j = iy0; j <= iy1; j++)
+        for (i = ix0; i <= ix1; i++) {
+            int32_t px = i * 16 + 8 - x0, py = j * 16 + 8 - y0, t = ll ? (px * dx + py * dy) : 0, qx, qy, d;
+            if (t < 0) t = 0;
+            if (t > ll) t = ll;
+            qx = px - (ll ? dx * t / ll : 0); qy = py - (ll ? dy * t / ll : 0);
+            d = (int32_t)isqrt((uint32_t)(qx * qx + qy * qy));
+            in_put(i, j, v, (w16 / 2 + 8 - d) * 4);
+        }
+    }
+}
+static void in_arc(uint32_t p0, uint32_t p1, int32_t dy, int32_t ox, int32_t oy, int32_t w16, int32_t v)
+{
+    int32_t k, n = 40, x0, y0, x1, y1;
+    in_pt(p0, dy, ox, oy, &x0, &y0);
+    for (k = 1; k <= n; k++) {
+        in_pt(p0 + ((p1 - p0) / (uint32_t)n) * (uint32_t)k, dy, ox, oy, &x1, &y1);
+        in_seg(x0, y0, x1, y1, w16, v);
+        x0 = x1; y0 = y1;
+    }
+}
+static void in_piece(int wedge)             /* the wheel (0) or the wedge (1): its cut face, its rind, its top */
+{
+    uint32_t a1 = in_deg(-140), a2 = in_deg(360), t0 = wedge ? a1 : a2, span = wedge ? a2 - a1 : a1 - a2, fth = wedge ? a2 : a1;
+    int32_t ox = wedge ? W_DX : 0, oy = wedge ? W_DY : 0, cx = (W_CX + ox - IM_X) * 16, cy = (W_CY + oy - IM_Y) * 16, x, y, k;
+    uint32_t lo, hi;
+    /* the cut face: centre, rim, down the height */
+    in_pt(fth, 0, ox, oy, &x, &y);
+    in_np = 4; in_px[0] = (int16_t)cx; in_py[0] = (int16_t)cy; in_px[1] = (int16_t)x; in_py[1] = (int16_t)y;
+    in_px[2] = (int16_t)x; in_py[2] = (int16_t)(y + W_H * 16); in_px[3] = (int16_t)cx; in_py[3] = (int16_t)(cy + W_H * 16);
+    in_poly_fill(41);
+    for (k = 0; k < 4; k++) in_seg(in_px[k], in_py[k], in_px[(k + 1) & 3], in_py[(k + 1) & 3], 18, 217);
+    /* the rind we see: the front half of the turn */
+    if (wedge) { lo = a1 > 0x80000000u ? 0 : a1; hi = a2; }            /* -14..36 degrees: 0..36 shows */
+    else { lo = a2; hi = 0x80000000u; }                                  /* 36..180 */
+    if (hi > lo) {
+        int32_t n = 0;
+        for (k = 0; k <= 40; k++) { in_pt(lo + ((hi - lo) / 40u) * (uint32_t)k, 0, ox, oy, &x, &y); in_px[n] = (int16_t)x; in_py[n++] = (int16_t)y; }
+        for (k = 40; k >= 0; k--) { in_pt(lo + ((hi - lo) / 40u) * (uint32_t)k, W_H, ox, oy, &x, &y); in_px[n] = (int16_t)x; in_py[n++] = (int16_t)y; }
+        in_np = n; in_poly_fill(18);
+        for (k = 1; k < 4; k++) in_arc(lo, hi, W_H * k / 4, ox, oy, 11, 89);   /* the rind's rings, faint */
+        in_arc(lo, hi, W_H, ox, oy, 21, 255);
+        in_pt(lo, 0, ox, oy, &x, &y); in_seg(x, y, x, y + W_H * 16, 21, 255);
+        in_pt(hi, 0, ox, oy, &x, &y); in_seg(x, y, x, y + W_H * 16, 21, 255);
+    }
+    /* the top: centre, round the rim, back */
+    {
+        int32_t n = 0;
+        in_px[n] = (int16_t)cx; in_py[n++] = (int16_t)cy;
+        for (k = 0; k <= 120 && n < IN_PMAX; k++) { in_pt(t0 + (span / 120u) * (uint32_t)k, 0, ox, oy, &x, &y); in_px[n] = (int16_t)x; in_py[n++] = (int16_t)y; }
+        in_np = n; in_poly_fill(28);
+        for (k = 0; k < n; k++) in_seg(in_px[k], in_py[k], in_px[(k + 1) % n], in_py[(k + 1) % n], 21, 255);
     }
 }
 static int32_t in_ease(int32_t u)            /* 0..256 -> 0..256, slow in and out */
@@ -3393,243 +3593,138 @@ static int32_t in_ease(int32_t u)            /* 0..256 -> 0..256, slow in and ou
     if (u >= 256) return 256;
     return u * u * (768 - 2 * u) >> 16;
 }
-static uint32_t in_hash(int32_t x, int32_t y) { uint32_t h = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u; h ^= h >> 13; h *= 0x5bd1e995u; return h ^ (h >> 15); }
-
-/* the titles, drawn once into masks: thick (each letter stamped a few pixels across and down), slanted for the
- * first, a little wave for the second, and a dark outline around both */
-static void in_mask(uint8_t *m, int32_t mh, const felucca_font_t *f, const char *str, int32_t sc, int32_t bx, int32_t by,
-                    int32_t slant, int32_t wave, int32_t track)
+static inline uint16_t in_rd(uint16_t *p) { return (uint16_t)(*p >> 8 | *p << 8); }
+static inline void in_wr(uint16_t *p, uint16_t c) { *p = (uint16_t)(c >> 8 | c << 8); }
+static void in_blend(int32_t x, int32_t y, uint16_t c, uint32_t a)   /* a 0..256 */
 {
-    const char *p;
-    int32_t w = 0, x, i, k, yo = 3;
-    for (k = 0; k < 240 * mh; k++) m[k] = 0;
-    for (p = str; *p; p++) w += (f->adv[glyph(f, (uint8_t)*p)] + track) * sc;
-    x = 120 - (w - track * sc + bx) / 2;
-    for (i = 0; *str; str++, i++) {
-        uint32_t gi = glyph(f, (uint8_t)*str), gx, gy, gw = f->bw[gi], bpr = (gw + 1u) / 2u;
+    uint16_t *p;
+    uint32_t b, r, g, bb;
+    if ((uint32_t)x >= 240u || (uint32_t)y >= 240u || !a) return;
+    p = in_fb() + y * 240 + x; b = in_rd(p);
+    if (a > 256u) a = 256u;
+    r = ((c >> 11) * a + (b >> 11) * (256u - a)) >> 8; g = (((c >> 5) & 63u) * a + ((b >> 5) & 63u) * (256u - a)) >> 8;
+    bb = ((c & 31u) * a + (b & 31u) * (256u - a)) >> 8;
+    in_wr(p, (uint16_t)(r << 11 | g << 5 | bb));
+}
+static void in_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, int32_t track, uint16_t c0, uint16_t c1, uint32_t a)
+{
+    for (; *s; s++) {
+        uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w = f->bw[gi], bpr = (w + 1u) / 2u;
         const uint8_t *gd = f->data + f->off[gi];
-        int32_t dy = wave ? (lfo_sin((uint32_t)i * 0x30000000u) * wave) >> 15 : 0;
-        for (gy = 0; gy < f->h; gy++)
-            for (gx = 0; gx < gw; gx++) {
+        for (gy = 0; gy < f->h; gy++) {
+            uint16_t c = c0 == c1 ? c0 : mix565(c0, c1, gy * 15u / f->h);
+            for (gx = 0; gx < w; gx++) {
                 uint32_t v = gd[gy * bpr + gx / 2u];
-                int32_t px, py, a, b2;
                 v = (gx & 1u) ? (v & 15u) : (v >> 4);
-                if (v < 4u) continue;
-                px = x + (-(int32_t)f->pad + (int32_t)gx) * sc + ((int32_t)f->h - (int32_t)gy) * slant / 8;
-                py = yo + (int32_t)gy * sc + dy;
-                for (b2 = 0; b2 < sc + by; b2++)
-                    for (a = 0; a < sc + bx; a++) {
-                        int32_t xx = px + a, yy = py + b2;
-                        if ((uint32_t)xx < 240u && (uint32_t)yy < (uint32_t)mh && m[yy * 240 + xx] < v) m[yy * 240 + xx] = (uint8_t)v;
-                    }
-            }
-        x += (f->adv[gi] + track) * sc;
-    }
-    for (k = 0; k < 240 * mh; k++) {         /* the outline: 2 px round the letters */
-        int32_t yy = k / 240, xx = k % 240, j, q;
-        if (m[k]) continue;
-        for (j = -2; j <= 2 && !m[k]; j++)
-            for (q = -2; q <= 2; q++) {
-                int32_t y2 = yy + j, x2 = xx + q;
-                if ((uint32_t)y2 < (uint32_t)mh && (uint32_t)x2 < 240u && m[y2 * 240 + x2] >= 1u && m[y2 * 240 + x2] <= 15u &&
-                    j * j + q * q <= 5) { m[k] = 16u; break; }
-            }
-    }
-}
-/* the titles onto the screen: a shadow, the outline, the letters with their colours top to bottom and a crumb */
-static void in_title(const uint8_t *m, int32_t y0, int32_t mh, uint32_t a, const uint8_t (*grad)[3])
-{
-    uint16_t *fb = in_fb();
-    int32_t k;
-    for (k = 0; k < 240 * mh; k++) {         /* the shadow, 3 px down and right, a quarter as bright; 1.7: a softer
-                                              * half-shade one pixel further */
-        int32_t yy = k / 240, xx = k % 240, sy = y0 + yy + 3, sx = xx + 3;
-        if (m[k] && (uint32_t)sy < 240u && sx < 240 && a > 128u) {
-            uint16_t c = fb[sy * 240 + sx];
-            uint16_t u = (uint16_t)((c >> 8) | (c << 8)), d = (uint16_t)((u >> 2) & 0x39E7u);
-            fb[sy * 240 + sx] = (uint16_t)((d >> 8) | (d << 8));
-            if (sy + 1 < 240 && sx + 1 < 240 && !m[k + 241 < 240 * mh ? k + 241 : k]) {
-                uint16_t c2 = fb[(sy + 1) * 240 + sx + 1], u2 = (uint16_t)((c2 >> 8) | (c2 << 8)), d2 = (uint16_t)((u2 >> 1) & 0x7BEFu);
-                fb[(sy + 1) * 240 + sx + 1] = (uint16_t)((d2 >> 8) | (d2 << 8));
+                if (v) in_blend(x - f->pad + (int32_t)gx, y + (int32_t)gy, c, a * v * 17u >> 8);
             }
         }
-    }
-    for (k = 0; k < 240 * mh; k++) {
-        int32_t yy = k / 240, xx = k % 240, sy = y0 + yy, t, r, g, b;
-        uint32_t v = m[k], hsh;
-        if (!v || (uint32_t)sy >= 240u) continue;
-        if (v == 16u) { fb[sy * 240 + xx] = in_col(46, 22, 6, a); continue; }
-        t = yy * 256 / mh;                   /* the gradient: three colours down the letters */
-        if (t < 128) { r = grad[0][0] + (grad[1][0] - grad[0][0]) * t / 128; g = grad[0][1] + (grad[1][1] - grad[0][1]) * t / 128; b = grad[0][2] + (grad[1][2] - grad[0][2]) * t / 128; }
-        else { t -= 128; r = grad[1][0] + (grad[2][0] - grad[1][0]) * t / 128; g = grad[1][1] + (grad[2][1] - grad[1][1]) * t / 128; b = grad[1][2] + (grad[2][2] - grad[1][2]) * t / 128; }
-        hsh = in_hash(xx, yy);
-        if ((hsh & 15u) == 0u) { r = r * 3 / 4; g = g * 3 / 4; b = b * 3 / 4; }          /* crumbs */
-        else if ((hsh & 31u) == 1u) { r = 255; g = 252; b = 236; }                          /* crystals */
-        fb[sy * 240 + xx] = in_col((uint32_t)r, (uint32_t)g, (uint32_t)b, a * (v * 17u) >> 8);
+        x += f->adv[gi] + track;
     }
 }
-/* the wedge: from angle 290 to 340 degrees (front right), as phases of a turn */
-#define WEDGE_A 0xCE38E38Eu                  /* 290 / 360 x 2^32 */
-#define WEDGE_B 0xF1C71C71u                  /* 340 / 360 x 2^32 */
-static int in_wedge(uint32_t a) { return a >= WEDGE_A && a < WEDGE_B; }
-static void in_add(int32_t x, int32_t y, int32_t r, int32_t g, int32_t b)
-{
-    uint32_t n = in_n;
-    if (n >= IN_DOTS) return;
-    in_hx[n] = (int16_t)x; in_hy[n] = (int16_t)y;
-    in_rgb[3u * n] = (uint8_t)(r < 0 ? 0 : r > 255 ? 255 : r);
-    in_rgb[3u * n + 1u] = (uint8_t)(g < 0 ? 0 : g > 255 ? 255 : g);
-    in_rgb[3u * n + 2u] = (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);
-    in_n = n + 1u;
-}
-static uint32_t in_angle(int32_t x, int32_t y)   /* the angle of a point of the top face (y down, squashed) */
-{
-    int32_t yy = -y * W_RX / W_RY, best = 0x7FFFFFFF;
-    uint32_t t, bt = 0;
-    for (t = 0; t < 128u; t++) {
-        uint32_t ph = t << 25;
-        int32_t dx = lfo_sin(ph + 0x40000000u) >> 9, dy = lfo_sin(ph) >> 9, cr = dx * yy - dy * x, dot = dx * x + dy * yy;
-        if (cr < 0) cr = -cr;
-        if (dot > 0 && cr < best) { best = cr; bt = ph; }
-    }
-    return bt;
-}
-/* the wheel (slice 0) or the wedge out of it (slice 1), solid: the rind, the top, the two cut faces */
-static void in_wheel(int slice, int32_t ox, int32_t oy)
-{
-    int32_t x, y, h, k;
-    for (x = -W_RX; x <= W_RX; x += 2) {     /* the rind: the front of the side, round in the light from the left */
-        int32_t yf = (int32_t)isqrt((uint32_t)(W_RX * W_RX - x * x)) * W_RY / W_RX, lit;
-        if (in_wedge(in_angle(x, yf)) != slice) continue;
-        lit = 256 - (x * x * 150) / (W_RX * W_RX) - x * 40 / W_RX;
-        for (h = 0; h <= W_H; h += 2) {
-            int32_t l = lit - (h > W_H - 6 ? 50 : 0) + (h < 4 ? 30 : 0);
-            uint32_t hs = in_hash(x, h);
-            if ((h % 10) == 4 && (x & 3) == 0 && h > 6 && h < W_H - 6) l -= 70;   /* the dotted brand on the rind */
-            l += (int32_t)(hs & 15u) - 8;
-            in_add(ox + W_CX + x, oy + W_CY + yf + h, 200 * l >> 8, 128 * l >> 8, 44 * l >> 8);
-        }
-    }
-    for (y = -W_RY; y <= W_RY; y += 2)       /* the top: straw, its rim darker, flecked */
-        for (x = -W_RX; x <= W_RX; x += 2) {
-            int32_t e = x * x * W_RY * W_RY + y * y * W_RX * W_RX, lim = W_RX * W_RX * W_RY * W_RY, l;
-            uint32_t hs;
-            if (e > lim || in_wedge(in_angle(x, y)) != slice || (slice && x * x + y * y < 16)) continue;
-            hs = in_hash(x + 1000, y);
-            l = e > lim - lim / 6 ? 205 : 256 - (x + W_RX) * 20 / (2 * W_RX);
-            l += (int32_t)(hs & 15u) - 8;
-            if ((hs >> 8) % 41u == 0u) in_add(ox + W_CX + x, oy + W_CY + y, 255, 255, 236);   /* a crystal */
-            else in_add(ox + W_CX + x, oy + W_CY + y, 240 * l >> 8, 214 * l >> 8, 138 * l >> 8);
-        }
-    for (k = 0; k < 2; k++) {                /* the cut faces: from the centre to the rim, down the height; the wedge
-                                              * shows only the one turned to us, the wheel's are in the gap's shade */
-        uint32_t a = k ? WEDGE_B : WEDGE_A;
-        int32_t rx = lfo_sin(a + 0x40000000u) * W_RX >> 15, ry = -(lfo_sin(a) * W_RY >> 15), n, i;
-        int32_t sh = slice ? 262 : (k ? 205 : 180);
-        if (slice && k) continue;
-        n = (rx < 0 ? -rx : rx) > (ry < 0 ? -ry : ry) ? (rx < 0 ? -rx : rx) : (ry < 0 ? -ry : ry);
-        n /= 2;
-        if (n < 1) n = 1;
-        for (i = 0; i <= n; i++)
-            for (h = 0; h <= W_H; h += 2) {
-                uint32_t hs = in_hash(i * 7 + k, h);
-                int32_t px = ox + W_CX + rx * i / n, py = oy + W_CY + ry * i / n + h, l = sh + (int32_t)(hs & 15u) - 8;
-                if ((hs >> 8) % 17u == 0u) in_add(px, py, 255, 255, 240);
-                else in_add(px, py, 250 * l >> 8, 234 * l >> 8, 184 * l >> 8);
-            }
-    }
-}
+static int32_t in_text_w(const felucca_font_t *f, const char *s, int32_t track) { int32_t n = 0; while (s[n]) n++; return text_w(f, s) + track * (n - 1); }
 static void intro_start(void)
 {
-    static const char *const T2 = "GRANA";
     uint32_t k;
+    th = &THEMES[theme_want()];             /* in the colour the screen will have */
     intro_t0 = fm1_ms;
-    in_n = 0;
-    in_wheel(0, -6, -4);                     /* the wheel, a little up and left to make room */
-    in_wheel(1, 30, 15);                     /* the wedge, pulled out */
-    for (k = 0; k < in_n; k++) {             /* where each grain goes, and when */
-        uint32_t a = xrand_main();
-        int32_t r = 150 + (int32_t)(xrand_main() % 70u);
-        in_sx[k] = (int16_t)(120 + (lfo_sin(a + 0x40000000u) * r >> 15));
-        in_sy[k] = (int16_t)(100 + (lfo_sin(a) * r >> 15));
-        in_dl[k] = (uint16_t)((in_n - 1u - k) * 300u / in_n + xrand_main() % 160u);   /* the wedge (added last) leaves first */
+    for (k = 0; k < IM_W * IM_H; k++) in_im[k] = 0;
+    in_piece(1);                            /* the wedge alone first: its cells are marked, they leave first */
+    for (k = 0; k < IC_N; k++) {
+        uint32_t i, j, s = 0;
+        for (j = 0; j < IC_S; j++) for (i = 0; i < IC_S; i++) s += in_im[((k / IC_W) * IC_S + j) * IM_W + (k % IC_W) * IC_S + i];
+        in_av[k] = s > 0u;
     }
-    in_mask(in_m1, T1_H, &FONT_L, "Mario Texture's", 1, 1, 0, 2, 0, -1);   /* 1.7: lighter, less slanted, a little apart */
-    in_mask(in_m2, T2_H, &FONT_L, T2, 2, 2, 1, 0, 2, 2);                  /* less heavy, the wave gentler */
+    for (k = 0; k < IM_W * IM_H; k++) in_im[k] = 0;
+    in_piece(0);
+    in_piece(1);
+    for (k = 0; k < IC_N; k++) {             /* the cells: how much each holds, when it goes and where */
+        uint32_t cx = k % IC_W, cy = k / IC_W, i, j, s = 0, r, a, wedge = in_av[k];
+        int32_t px = IM_X + (int32_t)cx * IC_S, d;
+        for (j = 0; j < IC_S; j++) for (i = 0; i < IC_S; i++) s += in_im[(cy * IC_S + j) * IM_W + cx * IC_S + i];
+        in_av[k] = (uint8_t)(s / (IC_S * IC_S));
+        if (s < IC_S * IC_S * 6u) { in_dl[k] = 0xFFFFu; continue; }
+        a = xrand_main(); r = 120u + xrand_main() % 80u;
+        d = (wedge ? 0 : 300) + (px - IM_X) * 200 / IM_W + (int32_t)(xrand_main() % 220u);
+        in_dl[k] = (uint16_t)d;
+        in_tx[k] = (int16_t)((120 + (in_sin(a + 0x40000000u) * (int32_t)r >> 15)) * 16);
+        in_ty[k] = (int16_t)((100 + (in_sin(a) * (int32_t)r * 4 / 5 >> 15)) * 16);
+    }
 }
-static void intro_frame(void)                /* the wheel fades in whole, glints, then comes apart into grains */
+static void intro_frame(void)
 {
-    static const uint8_t G1[3][3] = {{255, 246, 214}, {255, 206, 110}, {226, 140, 46}};    /* cream, gold, amber */
-    static const uint8_t G2[3][3] = {{255, 250, 226}, {255, 196, 84}, {176, 98, 26}};
-    uint16_t *fb = in_fb();
-    int32_t t = (int32_t)(fm1_ms - intro_t0), k, fin = t < 700 ? t * 256 / 700 : 256, fout = t > 3200 ? 256 - (t - 3200) * 256 / 400 : 256;
+    uint16_t *fb = in_fb(), bg = th->bg, acc = th->acc;
+    int32_t t = (int32_t)(fm1_ms - intro_t0), fin = in_ease(t * 256 / 700), fout = 256 - in_ease((t - 3250) * 256 / 400), k, i, j;
+    uint16_t lut[17];
     lcd_sync();
-    for (k = 0; k < 240 * 240; k++) fb[k] = 0;
-    if (fout < 0) fout = 0;
-    {   /* 1.7: the wheel's shadow on the ground, soft, gone as the grains leave */
-        int32_t sa = fin * (t < 1800 ? 256 : t < 2600 ? 256 - (t - 1800) * 256 / 800 : 0) >> 8, yy, xx;
-        for (yy = -12; yy <= 12 && sa > 0; yy++)
-            for (xx = -96; xx <= 96; xx++) {
-                int32_t e = xx * xx * 144 + yy * yy * 9216, lim = 96 * 96 * 144;   /* an ellipse 96 x 12 */
-                int32_t px = W_CX + 6 + xx, py = W_CY + W_H + 12 + yy, l;
-                if (e >= lim || (uint32_t)px >= 240u || (uint32_t)py >= 240u) continue;
-                l = (256 - e * 256 / lim) * sa >> 8;
-                fb[py * 240 + px] = in_col(90, 52, 18, (uint32_t)l);
-            }
+    for (k = 0; k < 17; k++) lut[k] = 0;
+    {   /* the ground and the scope's grid */
+        uint16_t sb = (uint16_t)(bg >> 8 | bg << 8), gl = tint(th->line, 150u), sg = (uint16_t)(gl >> 8 | gl << 8);
+        for (k = 0; k < 240 * 240; k++) fb[k] = sb;
+        for (k = 0; k <= 240; k += 24) for (i = 0; i < 240; i++) { if (k < 240) fb[k * 240 + i] = sg; if (k < 240) fb[i * 240 + k] = sg; }
     }
-    for (k = 0; k < (int32_t)in_n; k++) {
-        /* 1.8 s .. 3.4 s: each grain leaves at its own moment (the wedge first), drifts out and fades */
-        int32_t u = in_ease((t - 1800 - (int32_t)in_dl[k] * 2) * 256 / 900), px, py, a;
-        const uint8_t *c = in_rgb + 3 * k;
-        px = in_hx[k] + ((in_sx[k] - in_hx[k]) * u >> 9);
-        py = in_hy[k] + ((in_sy[k] - in_hy[k]) * u >> 9) + (u * u >> 12);   /* a little gravity */
-        a = fin * (256 - u * 3 / 4) >> 8;
-        if (u == 0 && t > 800 && c[2] >= 236u && ((uint32_t)(t >> 6) + (uint32_t)k * 7u) % 19u == 0u) {   /* the crystals glint:
-                                              * 1.7, a little four-pointed star */
-            int32_t r2;
-            in_dot(px, py, 1, in_col(255, 255, 255, (uint32_t)fin));
-            for (r2 = 2; r2 <= 4; r2++) {
-                uint16_t cc = in_col(255, 250, 220, (uint32_t)fin * (5 - r2) / 4);
-                if ((uint32_t)(px + r2) < 240u) fb[py * 240 + px + r2] = cc;
-                if (px - r2 >= 0) fb[py * 240 + px - r2] = cc;
-                if ((uint32_t)(py + r2) < 240u) fb[(py + r2) * 240 + px] = cc;
-                if (py - r2 >= 0) fb[(py - r2) * 240 + px] = cc;
+    for (j = 0; j < IM_H; j++)               /* the drawing, where its cells have not left yet */
+        for (i = 0; i < IM_W; i++) {
+            uint32_t v = in_im[j * IM_W + i], c = (uint32_t)(j / IC_S) * IC_W + (uint32_t)(i / IC_S), f = (uint32_t)fin;
+            if (!v) continue;
+            if (i < IC_W * IC_S && j < IC_H * IC_S && in_dl[c] != 0xFFFFu && t >= 1700 + in_dl[c]) {   /* leaving: it fades as its grain goes */
+                int32_t g = 256 - (t - 1700 - (int32_t)in_dl[c]) * 256 / 180;
+                if (g <= 0) continue;
+                f = f * (uint32_t)g >> 8;
             }
-            continue;
+            in_blend(IM_X + i, IM_Y + j, acc, v * f >> 8);
         }
-        in_dot(px, py, u < 40 ? 1 : u < 140 ? 1 : 0, in_col(c[0], c[1], c[2], (uint32_t)a));
+    for (k = 0; k < IC_N; k++) {             /* the grains: each a dot placed to 1/16 px, spread on four pixels */
+        int32_t u, e, sx, sy, x, y, fx, fy, a;
+        uint16_t c;
+        if (in_dl[k] == 0xFFFFu) continue;
+        u = (t - 1700 - (int32_t)in_dl[k]) * 256 / 1000;
+        if (u <= 0) continue;
+        e = in_ease(u);
+        if (e >= 256) continue;
+        sx = (IM_X + (int32_t)(k % IC_W) * IC_S) * 16 + IC_S * 8; sy = (IM_Y + (int32_t)(k / IC_W) * IC_S) * 16 + IC_S * 8;
+        x = sx + ((in_tx[k] - sx) * e * 7 >> 11) - 8; y = sy + ((in_ty[k] - sy) * e * 7 >> 11) + (18 * 16 * e * e >> 16) - 8;
+        a = (256 - e) * (256 - e) >> 8;
+        a = a * (in_av[k] * 4 > 255 ? 255 : in_av[k] * 4) >> 8;
+        if (u < 48) a = a * u / 48;       /* it grows out of the line it was */
+        c = lighter(acc, 60u);
+        fx = x & 15; fy = y & 15; x >>= 4; y >>= 4;
+        in_blend(x, y, c, (uint32_t)(a * (16 - fx) * (16 - fy) >> 8) + 0);
+        in_blend(x + 1, y, c, (uint32_t)(a * fx * (16 - fy) >> 8));
+        in_blend(x, y + 1, c, (uint32_t)(a * (16 - fx) * fy >> 8));
+        in_blend(x + 1, y + 1, c, (uint32_t)(a * fx * fy >> 8));
     }
-    {
-        int32_t a = t < 300 ? 0 : t < 1000 ? (t - 300) * 256 / 700 : 256;
-        a = a * fout >> 8;
-        in_title(in_m1, T1_Y, T1_H, (uint32_t)a, G1);
-        in_title(in_m2, T2_Y, T2_H, (uint32_t)a, G2);
-        {   /* the version, small, and the flash chip (1.7.1) */
-            char vb[32];
-            const char *v = vb;
+    if (t > 700 && t < 1900) {               /* the crystals glint: three little stars at a time */
+        uint32_t seed = (uint32_t)(t / 120) * 2654435761u, n;
+        int32_t g = t % 120, gl = 256 - (g < 60 ? 60 - g : g - 60) * 256 / 60;
+        for (n = 0; n < 3u; n++) {
+            uint32_t c = (seed >> (n * 9u)) % IC_N, r;
+            if (in_av[c] < 60u) continue;
+            i = IM_X + (int32_t)(c % IC_W) * IC_S; j = IM_Y + (int32_t)(c / IC_W) * IC_S;
+            for (r = 0; r < 5u; r++) {
+                uint32_t a = (uint32_t)gl * (5u - r) / 5u;
+                in_blend(i + (int32_t)r, j, C_WHITE, a); in_blend(i - (int32_t)r, j, C_WHITE, a);
+                in_blend(i, j + (int32_t)r, C_WHITE, a); in_blend(i, j - (int32_t)r, C_WHITE, a);
+            }
+        }
+    }
+    {   /* the titles and the version */
+        int32_t a = in_ease((t - 250) * 256 / 700) * fout >> 8, w;
+        char vb[32];
 #ifdef FL_JEDEC_OK
-            flash_tag(cat(vb, "v" APP_VER "  "));
+        flash_tag(cat(vb, "v" APP_VER "  "));
 #else
-            cat(vb, "v" APP_VER);
+        cat(vb, "v" APP_VER);
 #endif
-            int32_t w = 0, x;
-            const char *p;
-            for (p = v; *p; p++) w += FONT_S.adv[glyph(&FONT_S, (uint8_t)*p)];
-            x = 234 - w;
-            for (; *v; v++) {
-                uint32_t gi = glyph(&FONT_S, (uint8_t)*v), gx, gy, gw = FONT_S.bw[gi], bpr = (gw + 1u) / 2u;
-                const uint8_t *gd = FONT_S.data + FONT_S.off[gi];
-                for (gy = 0; gy < FONT_S.h; gy++)
-                    for (gx = 0; gx < gw; gx++) {
-                        uint32_t vv = gd[gy * bpr + gx / 2u];
-                        int32_t px = x - (int32_t)FONT_S.pad + (int32_t)gx, py = 222 + (int32_t)gy;
-                        vv = (gx & 1u) ? (vv & 15u) : (vv >> 4);
-                        if (vv && (uint32_t)px < 240u && (uint32_t)py < 240u) fb[py * 240 + px] = in_col(170, 150, 120, (uint32_t)a * vv * 17u >> 9);
-                    }
-                x += FONT_S.adv[gi];
-            }
+        if (a > 0) {
+            w = in_text_w(&FONT_S, "MARIO TEXTURE'S", 3);
+            in_text(120 - w / 2, 10, &FONT_S, "MARIO TEXTURE'S", 3, th->lab, th->lab, (uint32_t)a);
+            w = in_text_w(&FONT_T, "GRANA", 6);
+            in_text(120 - w / 2, 168, &FONT_T, "GRANA", 6, th->acc2, th->acc, (uint32_t)a);
+            in_text(234 - text_w(&FONT_S, vb), 222, &FONT_S, vb, 0, th->dim, th->dim, (uint32_t)a);
         }
     }
+    (void)lut;
     lcd_blit(0, 0, 240, 240, fb);
 }
 static void intro_finish(void);
@@ -3726,6 +3821,7 @@ static void app_setup(void)
     reverb_init();
     for (k = 0; k < NP; k++) par[k] = base[k] = pr[cur_preset].p[k];
     seq_recall(cur_preset);
+    cur_col = (uint8_t)(pr[cur_preset].used >> 1 & 7u); if (cur_col > 6u) cur_col = 0;   /* 2.0 */
     t_cur = 0;
     bank_open();
     if (par[P_SND] >= nsounds()) par[P_SND] = base[P_SND] = 0;
@@ -3740,7 +3836,7 @@ static void intro_finish(void)
     for (k = 0; k < 41u; k++) fm1_led_back(k, k != BTN_PLAY);
     fm1_led_play_green(1, 1);               /* 1.9.5: PLAY's glow green too */
     lcd_sync();
-    lcd_fill(0, 0, 240, 240, C_BLACK);
+    lcd_fill(0, 0, 240, 240, C_BG);
     { uint32_t k2; for (k2 = 0; k2 < MOD_BYTES / 2u; k2++) mod_line[k2] = 0; }   /* the opening drew there */
     layers_sync(1);
     drone_update();
@@ -3755,7 +3851,7 @@ static void draw_flash(void)
     uint32_t i, n = sizeof PG_ORDER;
     int32_t at = 0, w;
     for (i = 0; i < n; i++) if (PG_ORDER[i] == page) at = (int32_t)i;
-    cv_begin(240, 88, C_BLACK);
+    cv_begin(240, 88, C_BG);
     cv_oy = 4;
     if (page == PG_MOT) {                   /* 1.8, ALGORITHM: the engine, big, and its neighbours */
         uint32_t m = par[P_MOTORE] & 3u;
@@ -3776,7 +3872,7 @@ static void draw_flash(void)
     }
     cv_oy = 0;
     cv_blit(0, TAB_Y);
-    lcd_fill(0, TAB_Y + 88, 240, 240 - TAB_Y - 88, C_BLACK);
+    lcd_fill(0, TAB_Y + 88, 240, 240 - TAB_Y - 88, C_BG);
 }
 
 static void step_write(uint32_t note)       /* REC: the step under the cursor, then the next */
@@ -3937,7 +4033,7 @@ static void draw_name(void)                 /* the name editor, where the knobs 
     uint32_t i, n = name_len();
     int32_t x0, cw, w;
     char one[2] = {0, 0};
-    cv_begin(240, 78, C_BLACK);             /* 1.9: where the knobs are; the line above says where it goes */
+    cv_begin(240, 78, C_BG);             /* 1.9: where the knobs are; the line above says where it goes */
     if (text_w(f, "MMMMMMMMMMMM") > 236) f = &FONT_S;
     cw = text_w(f, "M");
     w = cw * (int32_t)(n > name_cur ? n : name_cur + 1u);
@@ -3960,7 +4056,7 @@ static void save_to(uint32_t dst)
     { uint32_t n = 11u; while (n && (pr[dst].name[n - 1u] == ' ' || !pr[dst].name[n - 1u])) pr[dst].name[--n] = 0; }
     for (k = 0; k < NP; k++) pr[dst].p[k] = base[k];
     for (k = 0; k < NSTEP; k++) { pr[dst].sn[k] = seq_note[k]; pr[dst].sp[k] = seq_pos[k]; }
-    pr[dst].used = 1;
+    pr[dst].used = (uint8_t)(1u | (uint32_t)cur_col << 1);
     save_sectors |= 1u << (dst / 16u);
     cur_preset = dst;
     t_cur = fm1_ms;
@@ -4160,6 +4256,34 @@ static void draw_midi_cell(uint32_t c)
     midi_value(c, s);
     knob_cell(c, MIDI_PN[c], s, -1, -1, 0, 0, c == 2u && learn_on ? C_ACC : C_WHITE);
 }
+/* 2.0: SCHERMO. COLORE: PER MOTORE (each engine its colour) or PER PRESET (the preset's own; MOTORE: its engine's).
+ * PRESET: the colour the preset in use keeps, saved with SAVE (only with PER PRESET) */
+static uint32_t theme_want(void)
+{
+    if (store.scol == 1u && cur_col && cur_col <= NTHEME) return cur_col - 1u;
+    return MOT_THEME[par[P_MOTORE] & 3u];
+}
+static void scr_knob(uint32_t c, int32_t d)
+{
+    if (c == 0u) { store.scol = d > 0 ? 1u : 0u; settings_touch(); dirty_cells |= 3u; }
+    else if (c == 1u && store.scol == 1u) {
+        int32_t v = (int32_t)cur_col + d;
+        v = v < 0 ? 0 : v > (int32_t)NTHEME ? (int32_t)NTHEME : v;
+        if ((uint32_t)v != cur_col) { cur_col = (uint8_t)v; edited = 1; dirty_hdr = 1; }
+        dirty_cells |= 2u;
+    }
+}
+static void draw_scr_cell(uint32_t c)
+{
+    if (c == 0u) knob_cell(0, "COLORE", store.scol == 1u ? "PRESET" : "MOTORE", (int32_t)(store.scol == 1u ? 2700 : 0), -1, 2, 0, C_WHITE);
+    else if (c == 1u) {
+        if (store.scol != 1u) knob_cell(1, "PRESET", "-", 0, -1, 0, 1, C_TAB);
+        else {
+            uint32_t t = cur_col ? cur_col - 1u : MOT_THEME[par[P_MOTORE] & 3u];
+            knob_cell(1, "PRESET", cur_col ? THEME_NAME[t] : "MOTORE", (int32_t)(cur_col * 2700u / NTHEME), -1, NTHEME + 1u, 0, THEMES[t].acc);
+        }
+    } else { cv_begin(60, 78, C_BG); cv_blit(c * 60u, CELL_Y); }
+}
 
 #if GRANA_BT
 #include "grana_bt.c"
@@ -4234,7 +4358,7 @@ static void app_step(void)
     if (b & (1u << BTN_EDIT)) goto_page(page == PG_GRANI ? PG_MOT : PG_GRANI);   /* GRANI, MOTORE (1.8) */
     if (b & (1u << BTN_ENV)) goto_page(page == PG_FORMA ? PG_TAST : PG_FORMA);   /* FORMA, TASTIERA (1.6) */
     if (b & (1u << BTN_GLO))                /* VOLUMI, PAN STRATI, MIX, MIDI (BT) */
-        goto_page(page == PG_VOL ? PG_LPAN : page == PG_LPAN ? PG_FXS : page == PG_FXS ? PG_MIX : page == PG_MIX ? PG_MIDI :
+        goto_page(page == PG_VOL ? PG_LPAN : page == PG_LPAN ? PG_FXS : page == PG_FXS ? PG_MIX : page == PG_MIX ? PG_SCR : page == PG_SCR ? PG_MIDI :
                   page == PG_MIDI && GRANA_BT ? PG_BT : PG_VOL);
     if (b & (1u << BTN_FX)) goto_page(page == PG_FILT ? PG_MOD : page == PG_MOD ? PG_DLY : page == PG_DLY ? PG_NAS2 :
                                       page == PG_NAS2 ? PG_RIV : page == PG_RIV ? PG_RIV2 : PG_FILT);   /* FILTRO, MODULAZIONE, NASTRO 1 and 2, RIVERBERO 1 and 2 */
@@ -4307,6 +4431,7 @@ static void app_step(void)
             if (save_mode) { name_knob(k, d); continue; }
             if (page == PG_SOURCE) { source_knob(k,d); continue; }
             if (page == PG_MIDI) { midi_knob(k, d); continue; }
+            if (page == PG_SCR) { scr_knob(k, d); continue; }
 #if GRANA_BT
             if (page == PG_BT) { bt_knob(k, d); continue; }
 #endif
@@ -4430,7 +4555,7 @@ static void app_step(void)
     }
     fm1_led_key(BTN_EDIT, page == PG_GRANI || page == PG_MOT);
     fm1_led_key(BTN_ENV, page == PG_FORMA || page == PG_TAST);
-    fm1_led_key(BTN_GLO, page == PG_MIX || page == PG_VOL || page == PG_LPAN || page == PG_FXS || page == PG_MIDI || page == PG_BT);
+    fm1_led_key(BTN_GLO, page == PG_MIX || page == PG_VOL || page == PG_LPAN || page == PG_FXS || page == PG_SCR || page == PG_MIDI || page == PG_BT);
     fm1_led_key(BTN_FX, page == PG_FILT || page == PG_MOD || page == PG_DLY || page == PG_NAS2 || page == PG_RIV || page == PG_RIV2);
     fm1_led_key(BTN_ARP, clk.arp);          /* 1.4: lit while the arpeggio plays, whatever the page */
     fm1_led_key(BTN_SEQ, clk.run);          /* lit while the sequence plays */
@@ -4452,6 +4577,10 @@ static void app_step(void)
     }   /* the page's name, then its knobs */
     mot_sync();                             /* 1.8.2: the engine changed from SPECIALI, a CC or LEARN too */
     if (batt_shown() != batt_seen || hold != hold_seen) { batt_seen = batt_shown(); hold_seen = hold; dirty_hdr = 1; }   /* 1.8: the battery's level, its blink */
+    {   /* 2.0: the colour the screen should be in (the engine's or the preset's): all of it again when it changes */
+        const theme_t *t = &THEMES[theme_want()];
+        if (t != th) { th = t; dirty_hdr = 1; dirty_tabs = 1; dirty_cells = 0xF; }
+    }
     if (dirty_hdr) { dirty_hdr = 0; draw_header(); }
     if (dirty_tabs) { dirty_tabs = 0; draw_tabs(); }
     {   /* while SAVE asks: the name where the knobs were; after, the knobs again */
@@ -4468,7 +4597,7 @@ static void app_step(void)
 #if GRANA_BT
                 if (page == PG_BT) draw_bt_cell(k); else
 #endif
-                if (page == PG_SOURCE) source_cell(k); else if (page == PG_MIDI) draw_midi_cell(k); else draw_cell(k);
+                if (page == PG_SOURCE) source_cell(k); else if (page == PG_MIDI) draw_midi_cell(k); else if (page == PG_SCR) draw_scr_cell(k); else draw_cell(k);
                 dirty_cells &= ~(1u << k);
             }
         }

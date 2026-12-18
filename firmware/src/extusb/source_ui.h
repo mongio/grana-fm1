@@ -317,7 +317,7 @@ static void source_display(void)
 #endif
     if (source_mode==SOURCE_PHONE || source_mode==SOURCE_MIC) line[4]=par[P_FREEZE]?"FREEZE   SEL: LIVE":"LIVE   SEL: FREEZE";
     for (unsigned half=0;half<2;++half) {
-        cv_begin(240,60,C_BLACK);
+        cv_begin(240,60,C_BG);
         for (unsigned k=0;k<3;++k) {
             unsigned i=3*half+k;
             if (mark==i) cv_rect(0,k*20,3,17,C_ACC);
