@@ -12,7 +12,7 @@ and install the firmware.
 > firmware, reinstall it with the official updater or the [FM-1 Firmware Hub](https://fm1.designburgapps.com).
 > Use at your own risk.
 
-Version **2.0.1**: a new look (FOSFORO). The sound and the controls are those of 1.9.6, tested on a real FM-1 (black
+Version **2.0.2**: a new look (FOSFORO). The sound and the controls are those of 1.9.6, tested on a real FM-1 (black
 keys), with the external source (SORGENTE: Zoom H2n as microphone and as SD reader, phone) since 1.9.4.
 
 ## Install
@@ -100,7 +100,7 @@ page's four parameters. Names as on the screen.
 |  | PAN STRATI | PAN 1 | PAN 2 | PAN 3 | PAN 4 |
 |  | FX STRATI | FX 1 | FX 2 | FX 3 | FX 4 |
 |  | MIX | STEREO | COMPRESSORE | USCITA | VOLUME |
-|  | SCHERMO (2.0) | COLORE | PRESET | | |
+|  | SCHERMO (2.0) | COLORE | PRESET | INGRANDIMENTO (2.0.2) | |
 | ARP | ARP | MODO | DIVISIONE | OTTAVE | GATE |
 | SEQ | SEQ | TEMPO | SWING | PASSI | DIVISIONE |
 | GLO | MIDI | CLOCK | RICEVI | LEARN | CANCELLA |
@@ -134,6 +134,8 @@ green), PRESET (the colour saved in the preset in use; the opening uses the pres
 for everything, the opening included. **PRESET**: the colour of the preset in use (MOTORE: its engine's), saved with
 SAVE; it acts only with COLORE on PRESET. COLORE is a setting, not part of the presets. Presets of earlier versions
 come in as MOTORE.
+**INGRANDIMENTO** (2.0.2): SI, turning a knob shows its name and value large over the sound; NO, only its card
+lights up and the sound stays in view. A setting (starts as SI).
 
 ## The sequencer
 
@@ -177,9 +179,9 @@ You need Linux x86-64 (or Docker), Python 3 with Pillow, the JieLi toolchain and
 ```sh
 tools/get_toolchain.sh                         # the JieLi toolchain in ~/.jieli
 export AC79_SDK=~/fw-AC79_AIoT_SDK             # with cpu/wl82/tools/ inside
-./build.sh --release 2.0.1 [--bt]            # build/grana-2.0.1[-bluetooth].fwsc, build/grana-app[-bt].bin
+./build.sh --release 2.0.2 [--bt]            # build/grana-2.0.2[-bluetooth].fwsc, build/grana-app[-bt].bin
 sh web/build_wasm.sh                           # web/grana.wasm, the simulator (clang with wasm32)
-python3 web/make_page.py 2.0.1 FM-1_950 FM-1_960   # web/grana-editor.html
+python3 web/make_page.py 2.0.2 FM-1_950 FM-1_960   # web/grana-editor.html
 ```
 
 Simulator tests: `node tests/t16.mjs web/grana.wasm <1.5's grana.wasm> firmware/gen/bank_default.bin`,

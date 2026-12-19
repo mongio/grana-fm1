@@ -2262,7 +2262,7 @@ static struct {
                                               * rec_q (1.9.6, a spare byte before): live REC's grid, 1 2 4 8 steps */
     learn_t lr[NLEARN];
     uint8_t bt_auto, bt_mode, bt_dev_ok, bt_dev_rand;   /* 1.4: AVVIO, MODO (AUTO MIDI SMC SMK-25), the remembered controller */
-    uint8_t bt_dev_addr[6], bt_pad[2];
+    uint8_t bt_dev_addr[6], zoom_off, bt_pad;   /* 2.0.2: zoom_off (was padding, 0): INGRANDIMENTO NO */
     char bt_dev_name[20];
     uint8_t bt_kept[112];                   /* the random address made once [0..6], the radio's trims copy [8..107] */
     uint8_t bt_bonded, bt_ediv[2], bt_pad2;  /* 1.4.1: the controller's bond, when it asked for a pairing */
@@ -3398,7 +3398,7 @@ static void wave_body(void)
         }
         for (s = 1; s < 4; s++) cv_rect(s * 60 - 1, WAV_H - 12, 1, 12, C_LAB);
     }
-    if (turn_k < 4u && fm1_ms - t_turn < 1200u) {   /* 1.9: a knob being turned: its name and value, big, over the sound */
+    if (turn_k < 4u && fm1_ms - t_turn < 1200u && !store.zoom_off) {   /* 1.9: a knob being turned: its name and value, big, over the sound (2.0.2: unless INGRANDIMENTO NO) */
         uint32_t p = pp(page, turn_k);
         if (p < NP && PMAX[p]) {
             char v[24];
@@ -4284,6 +4284,7 @@ static void scr_knob(uint32_t c, int32_t d)
         if ((uint32_t)v != cur_col) { cur_col = (uint8_t)v; edited = 1; dirty_hdr = 1; }
         dirty_cells |= 2u;
     }
+    else if (c == 2u) { store.zoom_off = (uint8_t)(d < 0); settings_touch(); dirty_cells |= 4u; }   /* 2.0.2: INGRANDIMENTO */
 }
 static void draw_scr_cell(uint32_t c)
 {
@@ -4298,7 +4299,8 @@ static void draw_scr_cell(uint32_t c)
             uint32_t t = cur_col ? cur_col - 1u : MOT_THEME[par[P_MOTORE] & 3u];
             knob_cell(1, "PRESET", cur_col ? THEME_NAME[t] : "MOTORE", (int32_t)(cur_col * 2700u / NTHEME), -1, NTHEME + 1u, 0, THEMES[t].acc);
         }
-    } else { cv_begin(60, 78, C_BG); cv_blit(c * 60u, CELL_Y); }
+    } else if (c == 2u) knob_cell(2, "INGRAND.", store.zoom_off ? "NO" : "SI", store.zoom_off ? 0 : 2700, -1, 2, 0, C_WHITE);   /* 2.0.2 */
+    else { cv_begin(60, 78, C_BG); cv_blit(c * 60u, CELL_Y); }
 }
 
 #if GRANA_BT
