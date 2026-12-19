@@ -2262,7 +2262,7 @@ static struct {
                                               * rec_q (1.9.6, a spare byte before): live REC's grid, 1 2 4 8 steps */
     learn_t lr[NLEARN];
     uint8_t bt_auto, bt_mode, bt_dev_ok, bt_dev_rand;   /* 1.4: AVVIO, MODO (AUTO MIDI SMC SMK-25), the remembered controller */
-    uint8_t bt_dev_addr[6], zoom_off, bt_pad;   /* 2.0.2: zoom_off (was padding, 0): INGRANDIMENTO NO */
+    uint8_t bt_dev_addr[6], klay, bt_pad;   /* 2.0.2 (was padding, 0); 2.0.3 KNOB: 0 GRANDE, 1 FILA, 2 GRIGLIA */
     char bt_dev_name[20];
     uint8_t bt_kept[112];                   /* the random address made once [0..6], the radio's trims copy [8..107] */
     uint8_t bt_bonded, bt_ediv[2], bt_pad2;  /* 1.4.1: the controller's bond, when it asked for a pairing */
@@ -2726,6 +2726,12 @@ static void kb_init(void)
 }
 static inline int32_t cov8(int32_t hw, int32_t e) { int32_t c = hw + 4 - e; return c <= 0 ? 0 : c >= 8 ? 15 : c * 15 / 8; }
 /* the arc on the cell's canvas: v and lfo 0..2700 (lfo < 0: none), steps > 1: marks for each, idle: only the track */
+static void empty_cell(uint32_t c, int card)   /* a knob with nothing on it (2.0.3: in the grid too) */
+{
+    if (store.klay == 2u) { cv_begin(120, 39, C_BG); if (card) cv_rbox(2, 1, 116, 37, 6, tint(C_CARD, 128u), 0, 0); cv_blit((c & 1u) * 120u, CELL_Y + (c >> 1) * 39u); return; }
+    cv_begin(60, 78, C_BG); if (card) cv_rbox(2, 2, 56, 75, 6, tint(C_CARD, 128u), 0, 0); cv_blit(c * 60u, CELL_Y);
+}
+static int32_t kb_dx;                       /* 2.0.3: the arc moved sideways (KNOB GRIGLIA) */
 static void knob_arc(int32_t v, int32_t lfo, uint32_t steps, int idle, int active, uint16_t acc)
 {
     uint32_t i, k;
@@ -2738,24 +2744,24 @@ static void knob_arc(int32_t v, int32_t lfo, uint32_t steps, int idle, int activ
         if (x > K_CX) u = (2700 - u + 3600) % 3600;   /* mirrored */
         if (u <= 2700) {                     /* the ring: 2.5 px, the value's part in colour */
             e = d - K_R8; if (e < 0) e = -e;
-            if ((a = cov8(10, e)) != 0) cv_blend(x, y, !idle && u <= v ? acc : C_KTRK, (uint32_t)a);
+            if ((a = cov8(10, e)) != 0) cv_blend(x + kb_dx, y, !idle && u <= v ? acc : C_KTRK, (uint32_t)a);
         }
         if (idle) continue;
         if (d >= 24 && d <= 80) {            /* the pointer, from near the centre */
             int32_t du = u - v; if (du < 0) du = -du; if (du > 1800) du = 3600 - du;
-            if (du < 600 && (a = cov8(6, du * d / 573)) != 0) cv_blend(x, y, ptr, (uint32_t)a);
+            if (du < 600 && (a = cov8(6, du * d / 573)) != 0) cv_blend(x + kb_dx, y, ptr, (uint32_t)a);
         }
         if (steps > 1u && d >= K_R8 + 28 && d <= K_R8 + 48)   /* a value of a few steps: a mark each */
             for (k = 0; k < steps; k++) {
                 int32_t su = (int32_t)(k * 2700u / (steps - 1u)), du = u - su; if (du < 0) du = -du;
-                if (du < 300 && (a = cov8(5, du * d / 573)) != 0) cv_blend(x, y, su == v ? acc : C_LAB, (uint32_t)a);
+                if (du < 300 && (a = cov8(5, du * d / 573)) != 0) cv_blend(x + kb_dx, y, su == v ? acc : C_LAB, (uint32_t)a);
             }
         {   /* 2.0: the value's end, a light dot on the ring */
             int32_t du = u - v, t8, r8; if (du < 0) du = -du;
             if (du < 400) {
                 e = d - K_R8; t8 = du * K_R8 / 573;
                 r8 = (int32_t)isqrt((uint32_t)(e * e + t8 * t8));
-                if ((a = cov8(16, r8)) != 0) cv_blend(x, y, C_ACC2, (uint32_t)a);
+                if ((a = cov8(16, r8)) != 0) cv_blend(x + kb_dx, y, C_ACC2, (uint32_t)a);
             }
         }
         if (lfo >= 0) {                      /* an LFO on it: a white dot where it is now */
@@ -2763,7 +2769,7 @@ static void knob_arc(int32_t v, int32_t lfo, uint32_t steps, int idle, int activ
             if (du < 400) {
                 e = d - K_R8; t8 = du * K_R8 / 573;
                 r8 = (int32_t)isqrt((uint32_t)(e * e + t8 * t8));
-                if ((a = cov8(18, r8)) != 0) cv_blend(x, y, C_WHITE, (uint32_t)a);
+                if ((a = cov8(18, r8)) != 0) cv_blend(x + kb_dx, y, C_WHITE, (uint32_t)a);
             }
         }
     }
@@ -2798,6 +2804,20 @@ static void knob_cell(uint32_t c, const char *name, const char *val, int32_t fra
     uint32_t i, j;
     int active = c == turn_k;
     uint16_t acc = mot_acc();
+    if (store.klay == 2u) {                 /* 2.0.3 KNOB GRIGLIA: two rows of two, the arc at the left, the name and value at its right */
+        int32_t oy = cv_oy;
+        cv_begin(120, 39, C_BG);
+        cv_rbox(2, 1, 116, 37, 6, active ? th->card2 : C_CARD, C_ACC, active);
+        if (frac >= 0) { kb_dx = -8; cv_oy = oy - 16; knob_arc(frac, lfo, steps, idle, active, acc); cv_oy = oy; kb_dx = 0; }
+        if (text_w(&FONT_S, name) <= 70) cv_text(46, 3, &FONT_S, name, active ? C_WHITE : C_LAB);
+        else { short_name(nm, name); cv_text(46, 3, &FONT_S, nm, active ? C_WHITE : C_LAB); }
+        for (i = j = 0; val[i] && j < 23u; i++) v[j++] = val[i];
+        v[j] = 0;
+        if (text_w(&FONT_S, v) > 70) fit_text(v, 70);
+        cv_text(46, 20, &FONT_S, v, vcol);
+        cv_blit((c & 1u) * 120u, CELL_Y + (c >> 1) * 39u);
+        return;
+    }
     cv_begin(60, 78, C_BG);
     cv_rbox(2, 2, 56, 75, 6, active ? th->card2 : C_CARD, C_ACC, active);   /* 2.0: each knob on its card */
     short_name(nm, name);
@@ -3257,7 +3277,7 @@ static void draw_cell(uint32_t c)
     uint32_t p = pp(page, c), bar;
     char s[16];
     if (!PMAX[p]) {                          /* a free place: nothing */
-        cv_begin(60, 78, C_BG); cv_rbox(2, 2, 56, 75, 6, tint(C_CARD, 128u), 0, 0); cv_blit(c * 60u, CELL_Y); return;
+        empty_cell(c, 1); return;
     }
     value_text(p, s);
     {   /* a knob that does nothing now ("-"): only its track */
@@ -3398,7 +3418,7 @@ static void wave_body(void)
         }
         for (s = 1; s < 4; s++) cv_rect(s * 60 - 1, WAV_H - 12, 1, 12, C_LAB);
     }
-    if (turn_k < 4u && fm1_ms - t_turn < 1200u && !store.zoom_off) {   /* 1.9: a knob being turned: its name and value, big, over the sound (2.0.2: unless INGRANDIMENTO NO) */
+    if (turn_k < 4u && fm1_ms - t_turn < 1200u && !store.klay) {   /* 1.9: a knob being turned: its name and value, big, over the sound (2.0.2: unless INGRANDIMENTO NO) */
         uint32_t p = pp(page, turn_k);
         if (p < NP && PMAX[p]) {
             char v[24];
@@ -4278,13 +4298,18 @@ static void scr_knob(uint32_t c, int32_t d)
         store.scol = (uint8_t)(v < 0 ? 0 : v > (int32_t)(1u + NTHEME) ? 1u + NTHEME : (uint32_t)v);
         settings_touch(); dirty_cells |= 3u;
     }
-    else if (c == 1u && store.scol == 1u) {
+    else if (c == 1u) {                         /* 2.0.3: turning it, COLORE goes to PRESET */
         int32_t v = (int32_t)cur_col + d;
+        if (store.scol != 1u) { store.scol = 1; settings_touch(); dirty_cells |= 1u; v = (int32_t)cur_col; }
         v = v < 0 ? 0 : v > (int32_t)NTHEME ? (int32_t)NTHEME : v;
         if ((uint32_t)v != cur_col) { cur_col = (uint8_t)v; edited = 1; dirty_hdr = 1; }
         dirty_cells |= 2u;
     }
-    else if (c == 2u) { store.zoom_off = (uint8_t)(d < 0); settings_touch(); dirty_cells |= 4u; }   /* 2.0.2: INGRANDIMENTO */
+    else if (c == 2u) {                         /* 2.0.3 KNOB: GRANDE, FILA, GRIGLIA */
+        int32_t v = (int32_t)(store.klay > 2u ? 0u : store.klay) + (d > 0 ? 1 : -1);
+        store.klay = (uint8_t)(v < 0 ? 0 : v > 2 ? 2 : v);
+        settings_touch(); dirty_cells = 0xF;
+    }
 }
 static void draw_scr_cell(uint32_t c)
 {
@@ -4299,8 +4324,11 @@ static void draw_scr_cell(uint32_t c)
             uint32_t t = cur_col ? cur_col - 1u : MOT_THEME[par[P_MOTORE] & 3u];
             knob_cell(1, "PRESET", cur_col ? THEME_NAME[t] : "MOTORE", (int32_t)(cur_col * 2700u / NTHEME), -1, NTHEME + 1u, 0, THEMES[t].acc);
         }
-    } else if (c == 2u) knob_cell(2, "INGRAND.", store.zoom_off ? "NO" : "SI", store.zoom_off ? 0 : 2700, -1, 2, 0, C_WHITE);   /* 2.0.2 */
-    else { cv_begin(60, 78, C_BG); cv_blit(c * 60u, CELL_Y); }
+    } else if (c == 2u) {                       /* 2.0.3 */
+        uint32_t v = store.klay > 2u ? 0u : store.klay;
+        knob_cell(2, "KNOB", v == 1u ? "FILA" : v == 2u ? "GRIGLIA" : "GRANDE", (int32_t)(v * 1350u), -1, 3, 0, C_WHITE);
+    }
+    else empty_cell(c, 0);
 }
 
 #if GRANA_BT

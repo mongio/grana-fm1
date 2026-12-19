@@ -21,10 +21,8 @@ run(3500);
 check('CLASSICO: AMBRA', ground() === BG.AMBRA, ground().toString(16));
 for (let i = 0; i < 5; i++) press('GLO');
 check('GLO x5: SCHERMO', page() === 30, 'page ' + page());
-e.enc(3, 3); run(100);
-check('PER MOTORE: il knob PRESET non cambia niente', ground() === BG.AMBRA);
-e.enc(2, 1); run(100);
-check('PER PRESET, colore del preset MOTORE: ancora AMBRA', ground() === BG.AMBRA);
+e.enc(3, 3); run(100);   // 2.0.3: turning PRESET puts COLORE on PRESET (the preset's colour unchanged: MOTORE)
+check('PRESET girato: COLORE su PRESET, colore del preset MOTORE: ancora AMBRA', ground() === BG.AMBRA);
 e.enc(3, 4); run(100);
 check('PRESET ROSSO', ground() === BG.ROSSO, ground().toString(16));
 e.enc(3, 1); run(100);
